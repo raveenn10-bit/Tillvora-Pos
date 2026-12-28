@@ -12,6 +12,7 @@ test("search and answer engines can read the site", async ({ request, page }) =>
   // Every answer given to machines is also on the page for people
   const faq = await (await request.get("/business/hardware")).text(), g = JSON.parse(faq.match(/ld\+json">(.*?)<\/script>/)![1])["@graph"].find((x: any) => x["@type"] === "FAQPage");
   await page.goto("/business/hardware"); for (const q of g.mainEntity) await expect(page.getByText(q.acceptedAnswer.text)).toBeVisible();
+  for (const [f, type] of [["favicon.ico", "icon"], ["favicon.svg", "svg"], ["favicon-192.png", "png"]]) { const r = await request.get(`/${f}`); expect(r.status(), f).toBe(200); expect(r.headers()["content-type"]).toContain(type); expect(faq).toContain(`href="/${f}"`); }
   const llms = await (await request.get("/llms.txt")).text(); expect(llms).toContain("one payment"); expect(llms).not.toContain("undefined");
   expect(await (await request.get("/pricing")).text()).toContain("LKR 10,000");
 });
