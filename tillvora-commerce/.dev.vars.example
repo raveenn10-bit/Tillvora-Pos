@@ -1,0 +1,16 @@
+# Local values. Copy to .dev.vars, or run: npm run setup:local
+# Never put real keys in this file, in git or in chat. Real ones are set with: npx wrangler secret put NAME
+APP_URL=http://localhost:8787
+# fixture = built-in payment stand-in (localhost only) | test / live = Payments.lk | off = no checkout
+PAYMENTS_MODE=fixture
+LICENSE_KEY_ID=
+LICENSE_PUBLIC_KEY=
+LICENSE_SIGNING_PRIVATE_KEY=
+SESSION_SECRET=
+# Needed only for PAYMENTS_MODE=test or live
+PAYMENTS_LK_SECRET_KEY=
+PAYMENTS_LK_WEBHOOK_SECRET=
+PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS=
+# Needed only to send real email (Resend)
+EMAIL_PROVIDER_API_KEY=
+EMAIL_FROM=

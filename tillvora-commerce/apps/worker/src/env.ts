@@ -1,0 +1,29 @@
+export interface Env {
+  DB: D1Database; RELEASES: R2Bucket; ASSETS: Fetcher;
+  APP_URL: string;
+  /** off: no checkout. fixture: built-in fake gateway, localhost only. test / live: Payments.lk. */
+  PAYMENTS_MODE: "off" | "fixture" | "test" | "live";
+  LICENSE_KEY_ID: string; LICENSE_PUBLIC_KEY: string; EMAIL_FROM: string;
+  PAYMENTS_LK_SECRET_KEY?: string; PAYMENTS_LK_WEBHOOK_SECRET?: string; PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS?: string;
+  LICENSE_SIGNING_PRIVATE_KEY?: string; SESSION_SECRET?: string; EMAIL_PROVIDER_API_KEY?: string;
+}
+export const PROVIDER = "payments.lk";
+export const isLocal = (e: Env) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(e.APP_URL);
+export const mode = (e: Env): "test" | "live" => (e.PAYMENTS_MODE === "live" ? "live" : "test");
+export const now = () => Math.floor(Date.now() / 1000);
+const A = "abcdefghijklmnopqrstuvwxyz0123456789";
+export function rid(prefix: string, n = 24) { const b = crypto.getRandomValues(new Uint8Array(n * 2)); let s = ""; for (const x of b) { if (s.length === n) break; if (x < 252) s += A[x % 36]; } return `${prefix}_${s.padEnd(n, "0")}`; }
+export const token = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export async function sha(s: string | Uint8Array) { const h = await crypto.subtle.digest("SHA-256", typeof s === "string" ? new TextEncoder().encode(s) : (s as Uint8Array<ArrayBuffer>)); return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+export class Fail extends Error { constructor(public status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500 | 502 | 503, public code: string, message: string) { super(message); } }
+export const setting = async (e: Env, k: string) => (await e.DB.prepare("SELECT value FROM application_settings WHERE key = ?").bind(k).first<string>("value")) ?? "";
+export const audit = (e: Env, actor: string, action: string, target: string, o: { outcome?: string; reason?: string; data?: unknown } = {}) =>
+  e.DB.prepare("INSERT INTO audit_logs (actor, action, target, outcome, reason, data_json, created_at) VALUES (?,?,?,?,?,?,?)").bind(actor, action, target, o.outcome ?? "ok", o.reason ?? null, o.data ? JSON.stringify(o.data) : null, now());
+export async function limit(e: Env, bucket: string, max: number, seconds: number) {
+  const t = now(), key = await sha(bucket);
+  const r = await e.DB.prepare("INSERT INTO rate_limits VALUES (?1, 1, ?2) ON CONFLICT(bucket) DO UPDATE SET count = CASE WHEN resets_at <= ?3 THEN 1 ELSE count + 1 END, resets_at = CASE WHEN resets_at <= ?3 THEN ?2 ELSE resets_at END RETURNING count").bind(key, t + seconds, t).first<{ count: number }>();
+  if ((r?.count ?? 0) > max) throw new Fail(429, "TOO_MANY", "Too many tries. Wait a few minutes and try again.");
+}
+export const money = (c: number) => `LKR ${Math.floor(c / 100).toLocaleString("en-US")}.${String(c % 100).padStart(2, "0")}`;
+/** Structured, without names, addresses, tokens or bodies. */
+export const log = (event: string, d: Record<string, string | number | null | undefined> = {}) => console.log(JSON.stringify({ event, ...d }));

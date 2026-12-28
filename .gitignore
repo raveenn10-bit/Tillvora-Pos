@@ -13,3 +13,5 @@ __pycache__/
 test-results/
 tillvora-pos/src-tauri/gen/
 *.tsbuildinfo
+*.private-key.txt
+smoke/

@@ -1,0 +1,40 @@
+{
+  "name": "tillvora-commerce",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Selling website, licensing and downloads for TILLVORA POS",
+  "scripts": {
+    "setup:local": "node scripts/setup-local.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build-storefront.mjs",
+    "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file database/fixtures/local.sql -y && node scripts/seed-r2-local.mjs",
+    "dev": "wrangler dev --port 8787 --test-scheduled",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "keys:make": "node scripts/make-license-key.mjs",
+    "admin:make": "node scripts/make-admin.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "6.0.0",
+    "@fontsource/noto-sans-sinhala": "6.0.0",
+    "gsap": "3.15.1",
+    "hono": "5.0.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
+  }
+}
