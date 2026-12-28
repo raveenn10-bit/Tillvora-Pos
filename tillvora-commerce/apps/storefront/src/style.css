@@ -1,6 +1,7 @@
-@import "@fontsource-variable/manrope/wght.css";
 @import "@fontsource/noto-sans-sinhala/sinhala-400.css";
 @import "@fontsource/noto-sans-sinhala/sinhala-700.css";
+/* Latin letters only: the site has no Greek, Cyrillic or Vietnamese, and crawlers fetch every font listed */
+@font-face { font-family: "Manrope Variable"; font-style: normal; font-display: swap; font-weight: 200 800; src: url("../../../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2-variations"); }
 :root { --navy: #0B1220; --navy2: #131d31; --cobalt: #3155FF; --cobalt2: #2443d9; --green: #16B981; --mint: #5fe3b5; --bg: #F3F6FA; --card: #fff; --line: #d6deea; --slate: #4a5a73; --pad: clamp(16px, 4vw, 40px); --ease: cubic-bezier(.2, .7, .2, 1); color-scheme: light; }
 * { box-sizing: border-box; } html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; } html.locked { overflow: hidden; }
 body { margin: 0; background: var(--bg); color: var(--navy); font: 400 17px/1.65 "Manrope Variable", "Noto Sans Sinhala", system-ui, sans-serif; }
@@ -108,3 +109,8 @@ details { border-top: 1px solid var(--line); padding: 6px 0; } details:last-of-t
 @media (max-width: 480px) { .head .brand em { display: none; } .head-in { gap: 9px; } .head-c, .menu { padding-inline: 12px; } }
 .ask { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 28px 44px; } .ask h3 { margin: 0 0 6px; } .ask p { margin: 0; color: var(--slate); } .narrow .ask { grid-template-columns: 1fr; margin-bottom: 28px; } .more { margin-top: 40px; max-width: none; } .two h2 { font-size: 1.4rem; } .page-h .lead { max-width: 60ch; } .dark .flow + .two + .acts { margin-top: 28px; }
 .scroll + .two { margin-top: 48px; }
+.wa { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 40; width: 58px; height: 58px; border-radius: 50%; background: #128c4b; color: #fff; display: grid; place-items: center; box-shadow: 0 8px 24px rgb(11 18 32 / .28); transition: transform .18s ease-out; }
+.wa:hover { transform: scale(1.06); } .wa:focus-visible { outline: 3px solid #fff; box-shadow: 0 0 0 6px #0b1220; }
+.wa::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #1fae62; z-index: -1; animation: wa 2.4s ease-out infinite; }
+@keyframes wa { 0% { transform: scale(1); opacity: .6; } 70%, 100% { transform: scale(1.65); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wa::before { animation: none; opacity: 0; } } @media print { .wa { display: none; } }
