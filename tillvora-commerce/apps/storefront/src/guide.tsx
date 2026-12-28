@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import en from "../../../../tillvora-pos/docs/USER_GUIDE_EN.md?raw";
 import si from "../../../../tillvora-pos/docs/USER_GUIDE_SI.md?raw";
 import { L, type T2 } from "./content";
@@ -17,6 +17,8 @@ const Section: React.FC<{ lines: string[] }> = ({ lines }) => {
 };
 export const Guide: React.FC = () => {
   const { lang } = useNav(), T = (e: string, s: string) => L(lang, e, s), v = useRef<HTMLVideoElement>(null), secs = parse(lang === "si" ? si : en);
+  // Search results can open the video at a chapter: /guide?t=86
+  useEffect(() => { const t = Number(new URLSearchParams(location.search).get("t")); if (t > 0 && v.current) { v.current.preload = "metadata"; v.current.currentTime = t; } }, []);
   const mm = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   return <><section className="dark page-h"><div className="wrap"><h1>{T("How to use TILLVORA POS", "TILLVORA POS භාවිත කරන හැටි")}</h1><p className="lead">{T("Watch it done in the real program, or read the steps below. The video has Sinhala captions and music, no speech.", "ඇත්ත මෘදුකාංගයෙන්ම කරන හැටි බලන්න, නැත්නම් පහළ පියවර කියවන්න. වීඩියෝවේ සිංහල උපසිරැසි සහ සංගීතය ඇත, කටහඬක් නැත.")}</p>
       <div className="vid"><video ref={v} controls playsInline preload="none" poster="/media/guide-si.webp" width="1920" height="1080" src="/api/media/guide-si.mp4" /><ol className="vid-ch" aria-label={T("Parts of the video", "වීඩියෝවේ කොටස්")}>{CH.map((c, i) => <li key={c[0]}><button type="button" onClick={() => { const e = v.current!; e.currentTime = times[i]; void e.play(); }}><span>{mm(times[i])}</span>{L(lang, ...c)}</button></li>)}</ol></div></div></section>

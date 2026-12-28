@@ -187,6 +187,50 @@ app.get("/api/receipts/:id", async (c) => {
   return c.html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Receipt R-${r.number}</title><style>body{font:15px/1.6 Arial,"Noto Sans Sinhala",sans-serif;color:#101c2c;max-width:640px;margin:40px auto;padding:0 20px}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-top:1px solid #d8dee8}.t td{font-weight:700;font-size:18px;border-top:2px solid #101c2c}.n{background:#fff3cd;padding:10px}</style>${o.environment === "test" ? '<p class="n">Test order. No money was paid.</p>' : ""}<h1 style="font-size:22px">Receipt R-${r.number}</h1><p>${seller ? esc(seller) : "Harsh Apex Digital Solutions"}</p><p>${esc(d)}<br>Order ${esc(o.id)}<br>${esc(s.customer.name)}${s.customer.company ? `, ${esc(s.customer.company)}` : ""}<br>${esc(o.email)}</p><table>${L(`TILLVORA POS ${s.name} x ${s.quantity}`, money(o.subtotal_cents))}${o.discount_cents ? L("Discount", `- ${money(o.discount_cents)}`) : ""}${o.tax_cents ? L("Tax", money(o.tax_cents)) : ""}<tr class="t"><td>Paid</td><td style="text-align:right">${money(o.total_cents)}</td></tr></table><p>Payment reference ${esc(pay)}</p><p style="color:#52606d">This is a payment receipt. It is not a tax invoice.</p></html>`);
 });
 app.post("/api/support", async (c) => { await limit(c.env, `support:${c.get("ip")}`, 5, 3600); const b = await input(c, z.object({ email, subject: z.string().trim().min(3).max(120), message: z.string().trim().min(10).max(4000) })); const u = await customer(c).catch(() => null); await c.env.DB.prepare("INSERT INTO support_tickets (id, customer_id, email, subject, message, created_at) VALUES (?,?,?,?,?,?)").bind(rid("tic"), u?.id ?? null, u?.email ?? b.email, b.subject, b.message, now()).run(); return c.json({ ok: true }, 201); });
+const priceLines = async (e: Env) => { const k = await catalog(e), open = k.purchasable && !k.test; return { open, k, lines: k.editions.map((x) => `${x.name}: LKR ${(x.amount_cents / 100).toLocaleString("en-US")}, one payment, ${x.max_devices} computer${x.max_devices === 1 ? "" : "s"}${x.update_months ? `, updates ${x.update_months} months` : ""}${x.support_months ? `, support ${x.support_months} months` : ""}`), note: open ? "On sale now." : "Proposed prices. Sales are not open yet and prices may change." }; };
+/** The price page gets today's prices in its text too, for search and answer engines that run no scripts. */
+for (const p of ["/pricing", "/si/pricing"]) app.get(p, async (c) => {
+  const r = await c.env.ASSETS.fetch(c.req.raw); if (!r.ok || !(r.headers.get("Content-Type") ?? "").includes("html")) return r;
+  const d = await priceLines(c.env).catch(() => null); if (!d) return r;
+  const offer = d.open ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "Product", name: "TILLVORA POS", description: "Offline point of sale software for shops in Sri Lanka", brand: { "@type": "Brand", name: "TILLVORA" }, image: `${c.env.APP_URL}/img/og.png`, offers: d.k.editions.map((x) => ({ "@type": "Offer", name: x.name, price: (x.amount_cents / 100).toFixed(2), priceCurrency: "LKR", availability: "https://schema.org/InStock", url: `${c.env.APP_URL}/pricing` })) }).replace(/</g, "\\u003c")}</script>` : "";
+  return new HTMLRewriter().on("head", { element(e) { if (offer) e.append(offer, { html: true }); } }).on("body", { element(e) { e.append(`<noscript><h2>TILLVORA POS prices</h2><ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p>${d.note}</p></noscript>`, { html: true }); } }).transform(r);
+});
+app.get("/llms.txt", async (c) => {
+  const d = await priceLines(c.env), u = c.env.APP_URL; c.header("Cache-Control", "public, max-age=3600");
+  return c.text(`# TILLVORA POS
+
+> Offline point of sale software for shops in Sri Lanka. It runs on one Windows 10 or 11 computer and does billing, stock, customer credit, purchases, profit reports, labels and receipt printing in Sinhala and English, without the internet. Made by Harsh Apex Digital Solutions, Galle, Sri Lanka.
+
+## Facts
+- Internet: needed only to buy, download and activate once. Activation also works with a file, so the shop computer can stay offline.
+- Data: kept in a database on the shop's own computer. Sales, stock and customers are never uploaded.
+- Payment: once, in Sri Lankan rupees. No monthly fee.
+- Languages: Sinhala and English screens and receipts.
+- Receipts: 58 mm and 80 mm thermal printers (ESC/POS), A5 and A4.
+- Requirements: 64-bit Windows 10 or 11, 4 GB memory, 1 GB free space.
+- Suits: ${["grocery", "supermarket", "hardware", "paint", "bookshop and photocopy centre", "pharmacy", "phones and electronics", "wholesale", "clothing", "vehicle spare parts"].join(", ")}.
+- Does not do: stock shared between counters or branches, remote viewing from a phone, restaurant tables or kitchen tickets, taking card payments (it records them; the bank's machine takes the card).
+
+## Prices
+${d.lines.map((l) => `- ${l}`).join("\n")}
+- ${d.note}
+
+## Pages
+- [Features](${u}/features)
+- [Prices](${u}/pricing)
+- [Kinds of shop](${u}/industries)
+- [Offline or cloud POS](${u}/offline-pos)
+- [Questions and answers](${u}/faq)
+- [Guide and video](${u}/guide)
+- [Try it in the browser](${u}/demo)
+- [Requirements](${u}/requirements)
+- [Sinhala site](${u}/si)
+
+## Contact
+- WhatsApp: +94 77 066 3154, in Sinhala and English
+- [Support form](${u}/support)
+`);
+});
 /** The guide video. Phones ask for it in pieces, which the static file store does not answer. */
 app.get("/api/media/:f", async (c) => {
   const f = c.req.param("f"); if (!/^guide-[a-z]{2}\.mp4$/.test(f)) throw new Fail(404, "NOT_FOUND", "Not found.");

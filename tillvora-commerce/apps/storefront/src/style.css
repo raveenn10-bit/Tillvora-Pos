@@ -106,3 +106,5 @@ details { border-top: 1px solid var(--line); padding: 6px 0; } details:last-of-t
 @media (max-width: 1020px) { .vid, .guide { grid-template-columns: minmax(0, 1fr); } .guide nav { position: static; } .vid-ch { columns: 2; } } @media (max-width: 520px) { .vid-ch { columns: 1; } }
 .brand { flex: none; white-space: nowrap; } @media (min-width: 1021px) and (max-width: 1240px) { nav#nav > a, .mega-b { padding-inline: 7px; font-size: .86rem; } .head .brand em { display: none; } .head-c { padding-inline: 13px; font-size: .92rem; } }
 @media (max-width: 480px) { .head .brand em { display: none; } .head-in { gap: 9px; } .head-c, .menu { padding-inline: 12px; } }
+.ask { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 28px 44px; } .ask h3 { margin: 0 0 6px; } .ask p { margin: 0; color: var(--slate); } .narrow .ask { grid-template-columns: 1fr; margin-bottom: 28px; } .more { margin-top: 40px; max-width: none; } .two h2 { font-size: 1.4rem; } .page-h .lead { max-width: 60ch; } .dark .flow + .two + .acts { margin-top: 28px; }
+.scroll + .two { margin-top: 48px; }

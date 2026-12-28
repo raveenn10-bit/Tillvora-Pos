@@ -5,7 +5,7 @@
   "account_id": "81b702d79604c84dfdde0af9e4d7ce6f",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-08-01",
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/__fixture/*"], "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/__fixture/*", "/pricing", "/si/pricing", "/llms.txt"], "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" },
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
   // Safe defaults: payments off. Local work overrides these in .dev.vars.

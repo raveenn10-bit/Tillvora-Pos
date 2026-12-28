@@ -1,0 +1,20 @@
+# After the website changes: tells Bing and other IndexNow search engines, and checks that search and answer engines can read it.
+name: search
+on: { push: { branches: [main], paths: ["tillvora-commerce/apps/storefront/**", ".github/workflows/search.yml"] }, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for the website to deploy
+        run: sleep 240
+      - name: Can crawlers read it?
+        run: |
+          S=https://pos.harshapex.com.lk; R=""
+          for UA in Googlebot/2.1 bingbot/2.0 GPTBot/1.2 OAI-SearchBot/1.0 ChatGPT-User/1.0 ClaudeBot/1.0 Claude-User/1.0 PerplexityBot/1.0 CCBot/2.0; do C=$(curl -s -o /dev/null -w "%{http_code}" -A "Mozilla/5.0 (compatible; $UA)" $S/pricing); R="$R $UA=$C"; done
+          echo "::notice title=Crawlers::$R"
+          echo "::notice title=Files::llms $(curl -s -o /dev/null -w '%{http_code}' $S/llms.txt) sitemap $(curl -s $S/sitemap.xml | grep -o '<loc>' | wc -l) robots $(curl -s $S/robots.txt | tr '\n' ' ' | cut -c1-600)"
+      - name: IndexNow
+        run: |
+          S=https://pos.harshapex.com.lk; curl -s $S/sitemap.xml | grep -o '<loc>[^<]*' | sed 's/<loc>//' | jq -R . | jq -s --arg k 789dc307e083641e4e7dd7cbea30ca8c '{host:"pos.harshapex.com.lk",key:$k,keyLocation:("https://pos.harshapex.com.lk/"+$k+".txt"),urlList:.}' > b.json
+          echo "::notice title=IndexNow::$(jq '.urlList|length' b.json) addresses, answer $(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json; charset=utf-8' --data @b.json https://api.indexnow.org/indexnow)"
