@@ -44,7 +44,7 @@ beforeEach(async () => {
 });
 async function publish(version = "1.1.0", state = "published") {
   const bytes = new TextEncoder().encode("MZ test bytes, not an installer"), sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  await env.RELEASES.put(`k/${version}`, bytes);
+  await env.RELEASES!.put(`k/${version}`, bytes);
   await env.DB.batch([env.DB.prepare("INSERT INTO releases (id, version, major, state, released_at, created_at) VALUES (?,?,1,?,1,1)").bind(`rel_${version}`, version, state), env.DB.prepare("INSERT INTO release_artifacts VALUES (?,?,'installer','TillvoraPOS-Setup-v1.1.0.exe',?,'application/octet-stream',?,?,'signed','clean')").bind(`art_${version}`, `rel_${version}`, `k/${version}`, bytes.length, sha), env.DB.prepare("INSERT INTO release_entitlements SELECT ?, id FROM editions").bind(`rel_${version}`)]);
 }
 
@@ -214,7 +214,7 @@ describe("access", () => {
     expect((await b.req("GET", `/api/download/${"0".repeat(64)}`)).status).toBe(404);
     await env.DB.prepare("UPDATE releases SET state = 'withdrawn'").run(); expect((await b.req("GET", url)).status).toBe(404); await env.DB.prepare("UPDATE releases SET state = 'published'").run();
     await env.DB.prepare("UPDATE download_grants SET expires_at = 1").run(); expect((await b.req("GET", url)).status).toBe(404);
-    await env.RELEASES.delete("k/1.1.0"); expect((await b.json("POST", "/api/download-grants", ask)).body.error.code).toBe("MISSING");
+    await env.RELEASES!.delete("k/1.1.0"); expect((await b.json("POST", "/api/download-grants", ask)).body.error.code).toBe("MISSING");
   });
   it("sign-in links work once, expire, and do not reveal who is a customer", async () => {
     await buy(new Browser()); const { b, tok } = await signIn("nimal@example.com");

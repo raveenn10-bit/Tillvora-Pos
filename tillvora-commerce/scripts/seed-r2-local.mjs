@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"; import { execFileSync } from "node:chi
 mkdirSync(".wrangler/seed", { recursive: true });
 const files = [["installer", "TillvoraPOS-SAMPLE-not-an-installer.exe", "application/octet-stream", "MZ SAMPLE FILE FOR LOCAL TESTING. This is not an installer and does nothing.\n".repeat(400), "unsigned"], ["guide_en", "User-guide-SAMPLE.txt", "text/plain", "Sample guide for local testing.\n", "not_applicable"]];
 let sql = "";
-const wr = (...a) => execFileSync("npx", ["wrangler", ...a], { stdio: ["ignore", "ignore", "inherit"] });
+const wr = (...a) => execFileSync("npx", ["wrangler", "-c", "wrangler.local.jsonc", ...a], { stdio: ["ignore", "ignore", "inherit"] });
 for (const [kind, name, type, body, sig] of files) {
   const path = `.wrangler/seed/${kind}`, key = `sample/1.1.0/${name}`; writeFileSync(path, body);
   wr("r2", "object", "put", `tillvora-releases/${key}`, "--file", path, "--local");

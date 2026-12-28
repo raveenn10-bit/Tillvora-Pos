@@ -6,7 +6,7 @@ import { verifySignature } from "../../../packages/payments";
 import { esc } from "../../../packages/email";
 import { adminApi } from "./admin";
 import { type App, customer, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
-import { audit, type Env, Fail, isLocal, limit, log, mode, money, now, PROVIDER, rid, setting, sha, token } from "./env";
+import { audit, type Env, Fail, isLocal, limit, log, mode, money, now, PROVIDER, rid, setting, sha, store, token } from "./env";
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
 import { activate, makeCode, redeem } from "./licensing";
@@ -144,7 +144,7 @@ app.post("/api/download-grants", async (c) => {
   await ownOrder(c, n.order_id); await limit(c.env, `grant:${n.id}`, 30, 3600);
   const a = await c.env.DB.prepare("SELECT a.id, a.r2_key FROM release_artifacts a JOIN releases r ON r.id = a.release_id JOIN release_entitlements x ON x.release_id = r.id AND x.edition_id = ? JOIN licenses l ON l.entitlement_id = ? WHERE a.id = ? AND r.state = 'published' AND r.major <= l.max_major_version").bind(n.edition_id, n.id, b.artifact_id).first<Row>();
   if (!a) throw new Fail(404, "NOT_FOUND", "That file is not available for this licence.");
-  if (!(await c.env.RELEASES.head(a.r2_key))) { log("artifact_missing", { artifact: a.id }); throw new Fail(503, "MISSING", "This file is not available right now. We have been told."); }
+  if (!(await store(c.env).head(a.r2_key))) { log("artifact_missing", { artifact: a.id }); throw new Fail(503, "MISSING", "This file is not available right now. We have been told."); }
   const tok = token(), t = now(), ttl = Number(await setting(c.env, "download_ttl_seconds")) || 600;
   await c.env.DB.prepare("INSERT INTO download_grants VALUES (?,?,?,?,?)").bind(await sha(tok), n.id, a.id, t + ttl, t).run();
   return c.json({ url: `/api/download/${tok}`, expires_at: t + ttl }, 201);
@@ -161,7 +161,7 @@ app.get("/api/download/:grant", async (c) => {
     if (m[1]) { off = Number(m[1]); if (m[2]) end = Math.min(end, Number(m[2])); } else off = Math.max(0, a.size - Number(m[2]));
     if (off > end) return c.body(null, 416 as never, { "Content-Range": `bytes */${a.size}` });
   }
-  const o = await c.env.RELEASES.get(a.r2_key, { range: { offset: off, length: end - off + 1 } });
+  const o = await store(c.env).get(a.r2_key, { range: { offset: off, length: end - off + 1 } });
   if (!o) throw new Fail(503, "MISSING", "This file is not available right now.");
   if (off === 0) c.executionCtx.waitUntil(c.env.DB.prepare("INSERT INTO download_events (entitlement_id, artifact_id, range, created_at) VALUES (?,?,?,?)").bind(a.entitlement_id, a.id, range ?? null, now()).run());
   return new Response(o.body, { status: range ? 206 : 200, headers: { "Content-Type": a.content_type, "Content-Disposition": `attachment; filename="${a.filename}"`, "Content-Length": String(end - off + 1), "Accept-Ranges": "bytes", ETag: `"${a.sha256}"`, ...(range ? { "Content-Range": `bytes ${off}-${end}/${a.size}` } : {}) } });

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tillvora-commerce",
-  // Chamodhasini2003@gmail.com account. The D1 database exists and is empty; nothing is deployed.
+  "name": "tillvora",
+  // Chamodhasini2003@gmail.com account. Payments stay off until the owner adds the keys.
   "account_id": "81b702d79604c84dfdde0af9e4d7ce6f",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-08-01",
@@ -9,7 +9,9 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
   // Safe defaults: payments off. Local work overrides these in .dev.vars.
-  "vars": { "APP_URL": "https://example.invalid", "PAYMENTS_MODE": "off", "LICENSE_KEY_ID": "", "LICENSE_PUBLIC_KEY": "", "EMAIL_FROM": "" },
+  "vars": { "APP_URL": "https://pos.harshapex.com.lk", "PAYMENTS_MODE": "off", "LICENSE_KEY_ID": "", "LICENSE_PUBLIC_KEY": "", "EMAIL_FROM": "" },
   "d1_databases": [{ "binding": "DB", "database_name": "tillvora-commerce", "database_id": "fdb585c6-6823-4e20-a990-804f5e9b4400", "migrations_dir": "database/migrations" }],
-  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "tillvora-releases" }]
+  // After R2 is switched on and the bucket exists, remove the two slashes:
+  // "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "tillvora-releases" }],
+  "workers_dev": true
 }

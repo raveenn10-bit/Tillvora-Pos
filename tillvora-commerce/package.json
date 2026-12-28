@@ -8,10 +8,11 @@
     "setup:local": "node scripts/setup-local.mjs",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build-storefront.mjs",
-    "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file database/fixtures/local.sql -y && node scripts/seed-r2-local.mjs",
-    "dev": "wrangler dev --port 8787 --test-scheduled",
+    "db:local": "wrangler d1 migrations apply DB --local -c wrangler.local.jsonc && wrangler d1 execute DB --local -c wrangler.local.jsonc --file database/fixtures/local.sql -y && node scripts/seed-r2-local.mjs",
+    "dev": "wrangler dev -c wrangler.local.jsonc --port 8787 --test-scheduled",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "keys:make": "node scripts/make-license-key.mjs",
     "admin:make": "node scripts/make-admin.mjs"
   },

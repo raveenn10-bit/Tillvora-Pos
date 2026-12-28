@@ -1,5 +1,5 @@
 export interface Env {
-  DB: D1Database; RELEASES: R2Bucket; ASSETS: Fetcher;
+  DB: D1Database; /** Missing until R2 is switched on for the account. */ RELEASES?: R2Bucket; ASSETS: Fetcher;
   APP_URL: string;
   /** off: no checkout. fixture: built-in fake gateway, localhost only. test / live: Payments.lk. */
   PAYMENTS_MODE: "off" | "fixture" | "test" | "live";
@@ -27,3 +27,5 @@ export async function limit(e: Env, bucket: string, max: number, seconds: number
 export const money = (c: number) => `LKR ${Math.floor(c / 100).toLocaleString("en-US")}.${String(c % 100).padStart(2, "0")}`;
 /** Structured, without names, addresses, tokens or bodies. */
 export const log = (event: string, d: Record<string, string | number | null | undefined> = {}) => console.log(JSON.stringify({ event, ...d }));
+/** File storage, or a clear answer when it is not set up. The rest of the site works without it. */
+export function store(e: Env): R2Bucket { if (!e.RELEASES) throw new Fail(503, "STORAGE_OFF", "File storage is not set up yet."); return e.RELEASES; }

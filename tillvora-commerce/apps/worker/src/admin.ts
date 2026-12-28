@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { admin, type App, stepUp } from "./auth";
-import { audit, type Env, Fail, log, now, rid } from "./env";
+import { store, audit, type Env, Fail, log, now, rid } from "./env";
 import { reconcile, saleBlockers } from "./orders";
 import { sendMail } from "./jobs";
 type Row = Record<string, any>;
@@ -87,10 +87,10 @@ adminApi.put("/releases/:id/artifacts/:kind", async (c) => {
   const rel = await c.env.DB.prepare("SELECT version FROM releases WHERE id = ? AND state = 'draft'").bind(id).first<Row>();
   if (!rel) throw new Fail(409, "STATE", "Files can be added only to a draft release.");
   const key = `releases/${rel.version}/${rid("f")}/${name}`;
-  try { await c.env.RELEASES.put(key, c.req.raw.body, { sha256: want, httpMetadata: { contentType: rule[1] } }); } catch { throw new Fail(400, "CHECKSUM", "The uploaded file does not match its checksum."); }
-  const o = await c.env.RELEASES.get(key, { range: { offset: 0, length: 4 } }), h = o && "body" in o ? new Uint8Array(await o.arrayBuffer()) : new Uint8Array();
+  try { await store(c.env).put(key, c.req.raw.body, { sha256: want, httpMetadata: { contentType: rule[1] } }); } catch { throw new Fail(400, "CHECKSUM", "The uploaded file does not match its checksum."); }
+  const o = await store(c.env).get(key, { range: { offset: 0, length: 4 } }), h = o && "body" in o ? new Uint8Array(await o.arrayBuffer()) : new Uint8Array();
   const magic = { exe: "4d5a", zip: "504b0304", pdf: "25504446" }[name.split(".").pop()!]!;
-  if (![...h].map((b) => b.toString(16).padStart(2, "0")).join("").startsWith(magic)) { await c.env.RELEASES.delete(key); throw new Fail(400, "TYPE", "The file is not what its name says."); }
+  if (![...h].map((b) => b.toString(16).padStart(2, "0")).join("").startsWith(magic)) { await store(c.env).delete(key); throw new Fail(400, "TYPE", "The file is not what its name says."); }
   await c.env.DB.batch([c.env.DB.prepare("DELETE FROM release_artifacts WHERE release_id = ? AND kind = ?").bind(id, kind), c.env.DB.prepare("INSERT INTO release_artifacts (id, release_id, kind, filename, r2_key, content_type, size, sha256, signature_status) VALUES (?,?,?,?,?,?,?,?,?)").bind(rid("art"), id, kind, name, key, rule[1], size, want, kind === "installer" ? "unsigned" : "not_applicable"), audit(c.env, a.id, "artifact_uploaded", id, { data: { kind, sha256: want } })]);
   return c.json({ ok: true });
 });
