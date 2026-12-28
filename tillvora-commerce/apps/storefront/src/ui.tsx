@@ -15,6 +15,8 @@ export const Shot: React.FC<{ name: string; alt: string; sizes?: string; title?:
     <dialog ref={ref} className="zoom" aria-label={alt} onClick={(e) => { if (e.target === e.currentTarget) ref.current?.close(); }}><button type="button" className="btn alt" onClick={() => ref.current?.close()}>{L(lang, "Close", "වසන්න")}</button>{big && <div className="zoom-in"><img src={`/img/app-${name}-2048.webp`} width="2048" height="1152" alt={alt} /></div>}</dialog></figure>;
 };
 
+/** The payment company's own mark, as they supply it, on the white it was made for. */
+export const PaidBy: React.FC = () => <img className="paidby" src="/img/payable.png" width="230" height="72" loading="lazy" alt="Powered by Payable. Mastercard SecureCode, Verified by Visa, American Express SafeKey" />;
 /** Movement is added only in the browser, only below the first screen, and never for people who asked for less of it. */
 export const useMotion = (ref: React.RefObject<HTMLElement | null>, key = "") => {
   useEffect(() => {

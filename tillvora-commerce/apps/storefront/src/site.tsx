@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BUSINESSES, L, LEGAL, type Lang, type T2 } from "./content";
-import { I, NavCtx, Pic, Shot, useMotion, useNav } from "./ui";
+import { PaidBy, I, NavCtx, Pic, Shot, useMotion, useNav } from "./ui";
 import { shopIcon, Till } from "./demo";
 import { Guide } from "./guide";
 import { MORE_FAQ, OFFLINE, SHOP_SEO, type QA } from "./seo";
@@ -55,7 +55,7 @@ const Header: React.FC = () => {
 };
 const Footer: React.FC = () => {
   const { lang } = useNav(), T = (e: string, s: string) => L(lang, e, s);
-  return <footer className="foot"><div className="wrap foot-in"><div className="foot-b"><b className="brand"><img src="/logo.png" alt="" width="40" height="40" /><span>TILLVORA <em>POS</em></span></b><p>One System. Every Business.</p><p>{T("Made by Harsh Apex Digital Solutions, Galle, Sri Lanka", "නිර්මාණය: Harsh Apex Digital Solutions, ගාල්ල, ශ්‍රී ලංකාව")}</p><p><a href="https://wa.me/94770663154" rel="noopener">WhatsApp 077 066 3154</a></p></div>
+  return <footer className="foot"><div className="wrap foot-in"><div className="foot-b"><b className="brand"><img src="/logo.png" alt="" width="40" height="40" /><span>TILLVORA <em>POS</em></span></b><p>One System. Every Business.</p><p>{T("Made by Harsh Apex Digital Solutions, Galle, Sri Lanka", "නිර්මාණය: Harsh Apex Digital Solutions, ගාල්ල, ශ්‍රී ලංකාව")}</p><p><a href="https://wa.me/94770663154" rel="noopener">WhatsApp 077 066 3154</a><PaidBy /></p></div>
     <div><h2>{T("Shops", "කඩ වර්ග")}</h2>{BUSINESSES.map((b) => <A key={b.slug} to={`/business/${b.slug}`}>{L(lang, b.en, b.si)}</A>)}</div>
     <div><h2>{T("Product", "නිෂ්පාදනය")}</h2><A to="/features">{T("Features", "විශේෂාංග")}</A><A to="/pricing">{T("Pricing", "මිල")}</A><A to="/demo">{T("Live demo", "අත්හදා බලන්න")}</A><A to="/guide">{T("Guide and video", "මාර්ගෝපදේශය සහ වීඩියෝව")}</A><A to="/how-to-buy">{T("How to buy", "මිලදී ගන්නා හැටි")}</A><A to="/offline-pos">{T("Offline or cloud POS?", "Offline ද cloud ද?")}</A><A to="/faq">{T("Questions", "ප්‍රශ්න")}</A><a href="/download">{T("Download", "බාගත කරන්න")}</a><a href="/requirements">{T("What you need", "අවශ්‍යතා")}</a><a href="/changelog">{T("Versions", "සංස්කරණ")}</a><a href="/contact">{T("Contact", "සම්බන්ධ වන්න")}</a></div>
     <div><h2>{T("Terms", "කොන්දේසි")}</h2>{Object.entries(LEGAL).map(([k, v]) => <A key={k} to={`/${k}`}>{L(lang, ...v.t)}</A>)}</div></div></footer>;
