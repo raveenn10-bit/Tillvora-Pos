@@ -5,7 +5,7 @@ export interface Env {
   PAYMENTS_MODE: "off" | "fixture" | "test" | "live";
   LICENSE_KEY_ID: string; LICENSE_PUBLIC_KEY: string; EMAIL_FROM: string;
   PAYMENTS_LK_SECRET_KEY?: string; PAYMENTS_LK_WEBHOOK_SECRET?: string; PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS?: string;
-  LICENSE_SIGNING_PRIVATE_KEY?: string; SESSION_SECRET?: string; EMAIL_PROVIDER_API_KEY?: string;
+  LICENSE_SIGNING_PRIVATE_KEY?: string; SESSION_SECRET?: string; EMAIL_PROVIDER_API_KEY?: string; /** Same thing under the provider's own name. */ RESEND_API_KEY?: string;
 }
 export const PROVIDER = "payments.lk";
 export const isLocal = (e: Env) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(e.APP_URL);

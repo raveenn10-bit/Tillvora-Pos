@@ -5,11 +5,9 @@ Do this only after you decide to. Test first, live last. Checked against the Pay
 ## Your account, as seen in the dashboard on 28 December 2026
 - Test access and live payments are both **activated**. Trading name: Harsh Apex Digital Solutions. Plan: Growth, 2.49%, up to Rs. 3,000,000 a month. No live payments yet.
 - The dashboard is `app.payable.lk`. The API is still `api.payments.lk`, and checkout pages are on `payments.lk`.
-- Two test webhooks already point to `https://pos.harshapex.com.lk/api/webhooks/payments-lk`. Their last deliveries, on 28 October, failed with error 500. **They belong to whatever runs at that address, not to this website.** Do not edit them for TILLVORA.
+- Set up on 28 December 2026: sandbox key **TILLVORA POS** and a sandbox webhook to `https://pos.harshapex.com.lk/api/webhooks/payments-lk`, limited to that key, with the seven events listed below. Two older webhooks from October point to the same address with other secrets. This website refuses their messages with 400, so they can be deleted.
 - Payable also asks which websites customers return to (**Business settings**, **Websites customers return to**). It knows `harshapex.com.lk` already. Add the TILLVORA address if it is on another domain.
 - "Go straight to the card page" is on, but Payable's minimal mode is off, so live customers will be asked for their details again. Your account manager can switch it on.
-
-Nothing was changed in the dashboard, and no key was opened or copied.
 
 ## Never
 Never put a key in chat, email, git, `wrangler.jsonc` or the desktop program.

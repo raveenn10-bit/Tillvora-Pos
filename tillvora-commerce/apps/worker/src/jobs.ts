@@ -3,7 +3,8 @@ import { type Env, isLocal, log, now } from "./env";
 import { reconcile, releaseHeld } from "./orders";
 type Row = Record<string, any>;
 export function mailer(e: Env): EmailProvider | null {
-  if (e.EMAIL_PROVIDER_API_KEY && e.EMAIL_FROM) return new ResendMail(e.EMAIL_PROVIDER_API_KEY, e.EMAIL_FROM);
+  const key = e.EMAIL_PROVIDER_API_KEY || e.RESEND_API_KEY;
+  if (key && e.EMAIL_FROM) return new ResendMail(key, e.EMAIL_FROM);
   return isLocal(e) ? new LocalMail() : null;
 }
 /** Sends what is due. A lease stops two runs taking the same message; the job key makes a resend safe at the provider. */
