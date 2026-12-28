@@ -13,5 +13,5 @@ test("search and answer engines can read the site", async ({ request, page }) =>
   const faq = await (await request.get("/business/hardware")).text(), g = JSON.parse(faq.match(/ld\+json">(.*?)<\/script>/)![1])["@graph"].find((x: any) => x["@type"] === "FAQPage");
   await page.goto("/business/hardware"); for (const q of g.mainEntity) await expect(page.getByText(q.acceptedAnswer.text)).toBeVisible();
   const llms = await (await request.get("/llms.txt")).text(); expect(llms).toContain("one payment"); expect(llms).not.toContain("undefined");
-  expect(await (await request.get("/pricing")).text()).toContain("LKR 15,000");
+  expect(await (await request.get("/pricing")).text()).toContain("LKR 10,000");
 });

@@ -9,7 +9,7 @@
 | First admin sign-in and first email | The email key is stored. No email has been sent from the real website yet |
 | Payments.lk confirmation | Ask them in writing that selling software licences is allowed on your account |
 | Real printers, scanner, scale, USB drive | None were available |
-| Approval of prices and nine policies | LKR 15,000 and 25,000 are proposals. Each policy has a part only you can decide. Have a lawyer read them |
+| Approval of prices and nine policies | LKR 10,000 and 25,000 are set but not yet approved in the admin. Each policy has a part only you can decide. Have a lawyer read them |
 | Pharmacy rules | Do not sell a pharmacy edition before a regulatory review |
 
 ## Decisions I made that you can change

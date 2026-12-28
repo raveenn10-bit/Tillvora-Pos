@@ -1,0 +1,10 @@
+-- Standard is now LKR 10,000. Prices are never edited in place: the old row stays for the record, and orders keep the amount they were made with.
+-- The new price waits for the owner's approval in the admin, like every price, so it cannot be sold live before that.
+UPDATE prices SET active = 0 WHERE edition_id = 'standard' AND currency = 'LKR' AND active = 1 AND amount_cents <> 1000000;
+INSERT INTO prices (id, edition_id, currency, amount_cents, active, owner_approved_at, created_at) SELECT 'price_std_2', 'standard', 'LKR', 1000000, 1, NULL, unixepoch() WHERE NOT EXISTS (SELECT 1 FROM prices WHERE edition_id = 'standard' AND currency = 'LKR' AND active = 1);
+UPDATE editions SET summary = 'All the core functions for one counter. You install it yourself with our guide and video.', summary_si = 'එක් කවුන්ටරයකට මූලික ක්‍රියාකාරකම් සියල්ල. අපේ උපදෙස් සහ වීඩියෝව බලා ඔබම ස්ථාපනය කරගන්න.',
+  highlights_en = 'Billing, stock, purchases' || char(10) || 'Customers, credit, suppliers' || char(10) || 'Reports, labels, backups' || char(10) || 'Sinhala and English' || char(10) || 'You install it yourself, with guides and a video',
+  highlights_si = 'බිල්පත්, තොග, මිලදී ගැනීම්' || char(10) || 'පාරිභෝගිකයන්, ණය, සැපයුම්කරුවන්' || char(10) || 'වාර්තා, ලේබල්, උපස්ථ' || char(10) || 'සිංහල සහ ඉංග්‍රීසි' || char(10) || 'උපදෙස් සහ වීඩියෝව සමඟ ඔබම ස්ථාපනය කරගන්න' WHERE id = 'standard';
+UPDATE editions SET summary = 'Everything in Standard, and we install it, set it up and train you.', summary_si = 'Standard හි සියල්ල. ස්ථාපනය, සැකසීම සහ පුහුණුව අපෙන්.',
+  highlights_en = 'Everything in Standard' || char(10) || 'Installation by us' || char(10) || 'Set up for your shop' || char(10) || 'Customisation, agreed with you first' || char(10) || 'Training for you and your staff' || char(10) || 'Technical support',
+  highlights_si = 'Standard හි සියල්ල' || char(10) || 'අපෙන් ස්ථාපනය' || char(10) || 'ඔබේ කඩයට ගැළපෙන සේ සැකසීම' || char(10) || 'කලින් එකඟ වූ වෙනස්කම්' || char(10) || 'ඔබට සහ සේවකයන්ට පුහුණුව' || char(10) || 'තාක්ෂණික සහාය' WHERE id = 'professional';

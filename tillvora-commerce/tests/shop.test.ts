@@ -401,6 +401,15 @@ describe("email", () => {
     const go = async (r: unknown) => (await new Browser().json("POST", "/api/activation/complete", { token: code, request: r })).status, d = await device(), other = await device();
     expect([await go(await d.make()), await go(await other.make())]).toEqual([200, 400]);
   });
+  it("charges the new Standard price, ignores a price from the browser, and leaves old orders alone", async () => {
+    const b = new Browser(), old = await buy(b, { edition: "standard" }), q = async (o: object) => b.json("POST", "/api/quote", { edition: "standard", quantity: 1, ...o });
+    expect((await q({})).body.total).toBe(1000000); expect((await b.json("POST", "/api/quote", { edition: "professional", quantity: 1 })).body.total).toBe(2500000);
+    expect((await q({ amount_cents: 100 })).status).toBe(400);
+    await env.DB.batch([env.DB.prepare("UPDATE prices SET active = 0 WHERE id = 'price_std_2'"), env.DB.prepare("INSERT INTO prices VALUES ('price_tmp','standard','LKR',1200000,1,NULL,1)")]);
+    expect((await q({})).body.total).toBe(1200000); expect(await num(`SELECT total_cents n FROM orders WHERE id = '${old}'`)).toBe(1000000);
+    await hook(paidEvent(old)); expect((await licences(b, old)).payment_state).toBe("paid");
+    await env.DB.batch([env.DB.prepare("DELETE FROM prices WHERE id = 'price_tmp'"), env.DB.prepare("UPDATE prices SET active = 1 WHERE id = 'price_std_2'")]);
+  });
   it("escapes names and cannot be given extra headers", () => { const m = render("paid", "si", { order: "x\r\nBcc: a@b.c", name: "<img onerror=x>", item: "i", total: "t", url: "https://a/?x=\"" }, "k", "a@b.c"); expect(m.html).not.toContain("<img"); expect(m.subject).not.toMatch(/[\r\n]/); expect(m.html).toContain("ස්තූතියි"); });
 });
 
