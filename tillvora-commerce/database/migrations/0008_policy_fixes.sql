@@ -1,0 +1,9 @@
+-- Two corrections found when the drafts were read together. Drafts only.
+-- 1. The installer comes after buying, so nobody can try it on their own printer first. 2. Professional does include help with products and printers.
+UPDATE policy_versions SET body_en = replace(body_en, 'The software has an evaluation period. Try it with your own printer and products first.', 'Try the live demo on this website first. After you buy, the software runs for 14 days before it must be activated. Use that time to test it with your own printer and products.'),
+  body_si = replace(body_si, 'මෘදුකාංගයට අත්හදා බැලීමේ කාලයක් ඇත. මුලින්ම ඔබේම මුද්‍රණ යන්ත්‍රය සහ භාණ්ඩ සමඟ බලන්න.', 'මුලින්ම මෙම වෙබ් අඩවියේ demo එක අත්හදා බලන්න. මිලදී ගත් පසු සක්‍රිය කිරීමට පෙර මෘදුකාංගය දින 14ක් ක්‍රියා කරයි. එම කාලයේ ඔබේම මුද්‍රණ යන්ත්‍රය සහ භාණ්ඩ සමඟ පරීක්ෂා කරන්න.') WHERE kind = 'refund' AND approved_at IS NULL;
+UPDATE policy_versions SET body_en = replace(replace(body_en, '- Entering your products, accounting or tax advice', '- Entering your products, except the first import in Professional
+- Accounting or tax advice'), '- Repairing computers, printers or networks', '- Repairing computers, printers or networks. Setting up your printer and scanner is included in Professional'),
+  body_si = replace(replace(body_si, '- භාණ්ඩ ඇතුළත් කිරීම, ගිණුම් හෝ බදු උපදෙස්', '- භාණ්ඩ ඇතුළත් කිරීම (Professional හි මුල් වරට ඇතුළත් කිරීම හැර)
+- ගිණුම් හෝ බදු උපදෙස්'), '- පරිගණක, මුද්‍රණ යන්ත්‍ර හෝ ජාල අලුත්වැඩියා කිරීම', '- පරිගණක, මුද්‍රණ යන්ත්‍ර හෝ ජාල අලුත්වැඩියා කිරීම. මුද්‍රණ සහ ස්කෑනර් යන්ත්‍ර සැකසීම Professional හි ඇතුළත්') WHERE kind = 'support' AND approved_at IS NULL;
+UPDATE policy_versions SET body_en = replace(body_en, 'enter the code from your account.', 'enter the code from your email or account.'), body_si = replace(body_si, 'ගිණුමේ කේතය ඇතුළත් කරන්න.', 'විද්‍යුත් තැපෑලේ හෝ ගිණුමේ ඇති කේතය ඇතුළත් කරන්න.') WHERE kind = 'activation' AND approved_at IS NULL;

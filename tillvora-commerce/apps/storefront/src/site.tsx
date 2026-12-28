@@ -61,7 +61,7 @@ const Footer: React.FC = () => {
     <div><h2>{T("Terms", "කොන්දේසි")}</h2>{Object.entries(LEGAL).map(([k, v]) => <A key={k} to={`/${k}`}>{L(lang, ...v.t)}</A>)}</div></div></footer>;
 };
 
-export interface Cat { editions: { id: string; name: string; summary: string; summary_si: string; highlights_en: string; highlights_si: string; support_months: number | null; update_months: number | null; amount_cents: number; regular_cents: number | null; promo_ends_at: number | null; max_devices: number }[]; purchasable: boolean; test: boolean; tax_bps: number }
+export interface Cat { editions: { id: string; name: string; summary: string; summary_si: string; highlights_en: string; highlights_si: string; support_months: number | null; update_months: number | null; amount_cents: number; regular_cents: number | null; promo_ends_at: number | null; max_devices: number; approved: number }[]; purchasable: boolean; test: boolean; tax_bps: number }
 const period = (lang: Lang, m: number | null) => (m == null ? L(lang, "see policy", "ප්‍රතිපත්තිය බලන්න") : m === 0 ? L(lang, "not included", "ඇතුළත් නැත") : m % 12 === 0 ? L(lang, `${m / 12} ${m === 12 ? "year" : "years"}`, `වසර ${m / 12}`) : L(lang, `${m} months`, `මාස ${m}`));
 type Ed = Cat["editions"][number];
 const YES = "yes", NO = "no";
@@ -93,7 +93,7 @@ export const Prices: React.FC = () => {
     <div>{open ? <a className="btn" href={`/checkout?edition=${e.id}`}>{T(`Buy ${e.name}`, `${e.name} මිලදී ගන්න`)}</a> : <a className="btn" href="/support?about=sales">{T("Tell me when sales open", "විකිණීම ආරම්භ වූ විට දන්වන්න")}</a>}</div>
     <div><ul className="ticks">{T(e.highlights_en, e.highlights_si).split("\n").filter(Boolean).map((h) => <li key={h}>{h}</li>)}</ul>
     {data?.purchasable && data.test && <p className="small"><a href={`/checkout?edition=${e.id}`}>{T(`Test checkout for ${e.name}`, `${e.name} පරීක්ෂණ ගෙවීම`)}</a> {T("(no real payment)", "(ඇත්ත ගෙවීමක් නොවේ)")}</p>}</div></section>)}</div>
-    {error && <p role="alert" className="note bad">{error}</p>}{data && !open && <p className="note">{T("These prices are proposals and may change before sales open.", "මෙම මිල යෝජනා මට්ටමේ ඇත. විකිණීම ආරම්භ වීමට පෙර වෙනස් විය හැකිය.")}</p>}
+    {error && <p role="alert" className="note bad">{error}</p>}{data && !open && <p className="note">{eds.every((e) => e.approved) ? T("Sales are not open yet. Leave us a message and we will tell you when they are.", "විකිණීම තවම ආරම්භ වී නැත. පණිවිඩයක් තැබුවොත් ආරම්භ වූ විට දන්වමු.") : T("These prices are proposals and may change before sales open.", "මෙම මිල යෝජනා මට්ටමේ ඇත. විකිණීම ආරම්භ වීමට පෙර වෙනස් විය හැකිය.")}</p>}
     <Compare eds={eds} top={top} />
     <p><A to="/how-to-buy">{T("How buying, downloading and activating works", "මිලදී ගෙන, බාගෙන, සක්‍රිය කරන හැටි බලන්න")}</A></p><p className="small">{T("Terms of", "කොන්දේසි:")} <A to="/license-agreement">{T("the licence", "බලපත්‍රය")}</A>, <A to="/update-policy">{T("updates", "යාවත්කාලීන")}</A>, <A to="/support-policy">{T("support", "සහාය")}</A>, <A to="/activation-policy">{T("changing computers", "පරිගණක මාරුව")}</A>, <A to="/refund-policy">{T("refunds", "ආපසු ගෙවීම්")}</A></p></>;
 };
