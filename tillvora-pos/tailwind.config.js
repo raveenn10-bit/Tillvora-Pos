@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
+  safelist: ["btn-primary", "btn-plain", "btn-danger", "btn-ghost"],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -19,7 +20,7 @@ export default {
       },
       fontFamily: {
         sans: [
-          "Inter",
+          "Inter Variable",
           "Segoe UI",
           "Noto Sans Sinhala",
           "system-ui",

@@ -1,170 +1,89 @@
-import React, { useEffect } from "react";
-import {
-  ShoppingCart,
-  Package,
-  Users,
-  Wallet,
-  BarChart3,
-  ReceiptText,
-  Barcode,
-  HardDrive,
-  Sliders,
-  Moon,
-  Sun,
-  Maximize2,
-  Lock,
-  Languages,
-} from "lucide-react";
-import { useAppStore } from "@/store/useAppStore";
-import { ipcCheckInitialized, isTauriRuntime } from "@/lib/ipc";
-import { t } from "@/i18n/translations";
-import { SetupWizard } from "@/components/SetupWizard";
-import { LoginScreen } from "@/components/LoginScreen";
-import { PosBillingScreen } from "@/components/PosBillingScreen";
-import { InventoryScreen, CustomersSuppliersScreen, CashierShiftScreen } from "@/components/ErpModulesScreens";
-import { ReportsDashboardScreen } from "@/components/ReportsDashboardScreen";
-import { InvoiceDesignerScreen } from "@/components/InvoiceDesignerScreen";
-import { BarcodeDesignerScreen } from "@/components/BarcodeDesignerScreen";
-import { BackupRestoreScreen } from "@/components/BackupRestoreScreen";
-import { SettingsProfileScreen } from "@/components/SettingsProfileScreen";
-import type { AppScreen } from "@/types";
+import React, { useEffect, useState } from "react";
+import { BarChart3, FileText, HardDrive, Languages, LayoutDashboard, Lock, LogOut, Maximize2, Moon, Package, Printer, ReceiptText, Settings2, ShoppingCart, Sun, Truck, UserRound, Users, Wallet, Wrench } from "lucide-react";
+import { useApp, type Screen } from "@/store";
+import { available, call, setAuthHandler } from "@/lib/ipc";
+import { t } from "@/i18n";
+import { ApprovalHost, Note } from "@/ui";
+import { Setup, Login } from "@/screens/Entry";
+import { Pos } from "@/screens/Pos";
+import { Sales } from "@/screens/Sales";
+import { Documents, Repairs } from "@/screens/Documents";
+import { Inventory, Services } from "@/screens/Inventory";
+import { Purchases } from "@/screens/Purchases";
+import { Parties } from "@/screens/Parties";
+import { Shifts } from "@/screens/Shifts";
+import { Dashboard, Reports } from "@/screens/Reports";
+import { PrintDesign } from "@/screens/PrintDesign";
+import { Backup } from "@/screens/Backup";
+import { Settings } from "@/screens/Settings";
+
+const NAV: { id: Screen; label: string; icon: React.ElementType; any: string[]; feature?: string[] }[] = [
+  { id: "pos", label: "Billing", icon: ShoppingCart, any: ["pos.bill"] },
+  { id: "sales", label: "Invoices", icon: ReceiptText, any: ["sales.view"] },
+  { id: "documents", label: "Quotes & delivery", icon: FileText, any: ["quotes.manage"], feature: ["quotations", "delivery_notes"] },
+  { id: "inventory", label: "Products & stock", icon: Package, any: ["inventory.view", "inventory.manage"] },
+  { id: "services", label: "Services & rates", icon: Printer, any: ["inventory.manage"], feature: ["service_billing"] },
+  { id: "purchases", label: "Purchases", icon: Truck, any: ["purchases.manage"] },
+  { id: "customers", label: "Customers", icon: Users, any: ["customers.view", "customers.manage"] },
+  { id: "suppliers", label: "Suppliers", icon: UserRound, any: ["suppliers.manage"] },
+  { id: "shifts", label: "Shift & cash", icon: Wallet, any: ["shift.manage"] },
+  { id: "repairs", label: "Repairs", icon: Wrench, any: ["repairs.manage"], feature: ["repair_jobs"] },
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, any: ["reports.financial"] },
+  { id: "reports", label: "Reports", icon: BarChart3, any: ["reports.financial"] },
+  { id: "printing", label: "Print design", icon: Printer, any: ["settings.manage", "inventory.manage"] },
+  { id: "backup", label: "Backup", icon: HardDrive, any: ["backup.manage"] },
+  { id: "settings", label: "Settings", icon: Settings2, any: ["settings.manage", "users.manage"] },
+];
+
+const Toasts: React.FC = () => {
+  const list = useApp((s) => s.toasts);
+  return <div aria-live="polite" className="fixed bottom-16 left-48 z-50 space-y-2 pointer-events-none">{list.map((x) => <div key={x.id} role={x.bad ? "alert" : "status"} className={`rounded px-4 py-2.5 text-xs font-medium shadow-lg text-white max-w-xl ${x.bad ? "bg-rose-700" : "bg-slate-900 dark:bg-slate-700"}`}>{x.text}</div>)}</div>;
+};
 
 export const App: React.FC = () => {
-  const {
-    isInitialized,
-    setInitialized,
-    session,
-    isLocked,
-    setLocked,
-    activeScreen,
-    setActiveScreen,
-    theme,
-    setTheme,
-    language,
-    setLanguage,
-    fullScreenCashier,
-    toggleFullScreenCashier,
-    business,
-  } = useAppStore();
-
+  const s = useApp();
+  const [fail, setFail] = useState<string | null>(null);
   useEffect(() => {
-    if (isTauriRuntime()) {
-      void ipcCheckInitialized().then((ready) => setInitialized(ready));
-    }
-  }, [setInitialized]);
-
-  if (!isInitialized) {
-    return <SetupWizard />;
-  }
-
-  if (!session || isLocked) {
-    return <LoginScreen />;
-  }
-
-  const navItems: { id: AppScreen; labelKey: string; icon: React.ReactNode }[] = [
-    { id: "pos", labelKey: "posBilling", icon: <ShoppingCart className="w-4 h-4" /> },
-    { id: "inventory", labelKey: "inventory", icon: <Package className="w-4 h-4" /> },
-    { id: "customers", labelKey: "customersSuppliers", icon: <Users className="w-4 h-4" /> },
-    { id: "shifts", labelKey: "shiftsExpenses", icon: <Wallet className="w-4 h-4" /> },
-    { id: "reports", labelKey: "reports", icon: <BarChart3 className="w-4 h-4" /> },
-    { id: "invoice_designer", labelKey: "invoiceDesigner", icon: <ReceiptText className="w-4 h-4" /> },
-    { id: "barcode_designer", labelKey: "barcodeDesigner", icon: <Barcode className="w-4 h-4" /> },
-    { id: "backup", labelKey: "backupRestore", icon: <HardDrive className="w-4 h-4" /> },
-    { id: "settings", labelKey: "settings", icon: <Sliders className="w-4 h-4" /> },
-  ];
-
+    setAuthHandler(() => useApp.getState().signOut());
+    s.loadBoot().catch((e) => setFail(e.message));
+    // Notices an inactivity lock even when nobody touches the keyboard
+    const timer = setInterval(() => { if (useApp.getState().config) call("session").catch(() => {}); }, 30_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!available()) return <Center><Note kind="warn">TILLVORA POS runs as a Windows application. Nothing can be billed from a web browser.</Note></Center>;
+  if (fail) return <Center><Note kind="bad">{fail}</Note></Center>;
+  if (!s.boot) return <Center>…</Center>;
+  if (!s.boot.initialized) return <><Setup /><Toasts /></>;
+  if (!s.config) return <><Login /><Toasts /></>;
+  const nav = NAV.filter((n) => n.any.some(s.can) && (!n.feature || n.feature.some(s.has)));
+  const V: Record<Screen, React.ReactNode> = {
+    pos: <Pos />, sales: <Sales />, documents: <Documents />, inventory: <Inventory />, services: <Services />, purchases: <Purchases />, customers: <Parties key="c" kind="customer" />, suppliers: <Parties key="s" kind="supplier" />,
+    shifts: <Shifts />, repairs: <Repairs />, dashboard: <Dashboard />, reports: <Reports />, printing: <PrintDesign />, backup: <Backup />, settings: <Settings />,
+  };
+  const icon = "p-1.5 rounded text-slate-300 hover:text-white hover:bg-navy-800 flex items-center gap-1 text-xs";
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-100 dark:bg-navy-950 text-slate-900 dark:text-slate-100">
-      {/* Compact Desktop Application Menu Bar */}
-      {!fullScreenCashier && (
-        <header className="h-10 px-3 bg-navy-950 text-slate-200 border-b border-slate-800 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <img src="/branding/tillvora-logo.svg" alt="TILLVORA" className="w-5 h-5" />
-            <span className="font-bold tracking-wide text-white">TILLVORA POS</span>
-            <span className="text-slate-500">|</span>
-            <span className="text-sky-300 font-medium">{business?.store_name ?? "Offline Mode"}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setLanguage(language === "en" ? "si" : "en")}
-              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 flex items-center gap-1"
-            >
-              <Languages className="w-3.5 h-3.5 text-sky-400" /> {language === "en" ? "සිංහල" : "EN"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700"
-              title="Toggle Light / Dark Theme"
-            >
-              {theme === "light" ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
-            </button>
-            <button
-              type="button"
-              onClick={toggleFullScreenCashier}
-              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700"
-              title="Full-Screen Cashier Mode"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setLocked(true)}
-              className="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-rose-100 flex items-center gap-1"
-            >
-              <Lock className="w-3.5 h-3.5" /> {t(language, "lockScreen")}
-            </button>
+    <div className="h-screen flex flex-col">
+      {!s.full && (
+        <header className="h-10 shrink-0 px-3 bg-navy-950 text-white flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm min-w-0"><img src="/branding/tillvora-logo.svg" alt="" className="w-6 h-6" /><b className="tracking-wide">TILLVORA</b><span className="text-slate-300 truncate">{s.config.business.store_name}</span>{!!s.config.business.is_demo && <span className="rounded bg-amber-400 text-slate-900 px-1.5 text-[11px] font-semibold">Demo data</span>}</div>
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-slate-300 mr-2">{s.config.session.full_name}</span>
+            <button type="button" className={icon} onClick={() => s.set({ lang: s.lang === "en" ? "si" : "en" })}><Languages className="w-4 h-4" />{s.lang === "en" ? "සිංහල" : "English"}</button>
+            <button type="button" className={icon} aria-label="Light or dark" onClick={() => s.set({ theme: s.theme === "light" ? "dark" : "light" })}>{s.theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}</button>
+            <button type="button" className={icon} aria-label="Full-screen billing" onClick={() => s.set({ full: true, screen: "pos" })}><Maximize2 className="w-4 h-4" /></button>
+            <button type="button" className={icon} onClick={() => call("lock").then(s.signOut)}><Lock className="w-4 h-4" />{t("Lock")}</button>
+            <button type="button" className={icon} aria-label={t("Sign out")} onClick={() => call("logout").then(s.signOut)}><LogOut className="w-4 h-4" /></button>
           </div>
         </header>
       )}
-
-      <div className="flex-1 flex overflow-hidden">
-        {/* Compact Left Navigation Rail */}
-        {!fullScreenCashier && (
-          <nav className="w-48 bg-navy-900 text-slate-300 border-r border-slate-800 p-2 flex flex-col gap-1 overflow-y-auto">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveScreen(item.id)}
-                className={`w-full px-2.5 py-2 rounded text-left text-xs font-medium flex items-center gap-2 transition ${
-                  activeScreen === item.id
-                    ? "bg-blue-600 text-white shadow"
-                    : "hover:bg-slate-800 text-slate-300"
-                }`}
-              >
-                {item.icon}
-                <span className="truncate">{t(language, item.labelKey)}</span>
-              </button>
-            ))}
-          </nav>
-        )}
-
-        {/* Active Workspace */}
-        <main className="flex-1 overflow-hidden relative">
-          {fullScreenCashier && (
-            <button
-              type="button"
-              onClick={toggleFullScreenCashier}
-              className="fixed bottom-16 right-3 z-50 px-2.5 py-1 rounded bg-slate-900/80 text-white text-[10px] border border-slate-600"
-            >
-              Exit Full-Screen
-            </button>
-          )}
-          {activeScreen === "pos" && <PosBillingScreen />}
-          {activeScreen === "inventory" && <InventoryScreen />}
-          {activeScreen === "customers" && <CustomersSuppliersScreen />}
-          {activeScreen === "shifts" && <CashierShiftScreen />}
-          {activeScreen === "reports" && <ReportsDashboardScreen />}
-          {activeScreen === "invoice_designer" && <InvoiceDesignerScreen />}
-          {activeScreen === "barcode_designer" && <BarcodeDesignerScreen />}
-          {activeScreen === "backup" && <BackupRestoreScreen />}
-          {activeScreen === "settings" && <SettingsProfileScreen />}
-        </main>
+      <div className="flex-1 flex min-h-0">
+        {!s.full && <nav aria-label="Main" className="w-44 shrink-0 bg-navy-900 p-2 space-y-0.5 overflow-y-auto">{nav.map((n) => <button key={n.id} type="button" aria-current={s.screen === n.id ? "page" : undefined} onClick={() => s.go(n.id)} className={`nav ${s.screen === n.id ? "!bg-blue-600 !text-white" : ""}`}><n.icon className="w-4 h-4 shrink-0" />{t(n.label)}</button>)}</nav>}
+        <main className="flex-1 min-w-0">{V[s.screen]}</main>
       </div>
+      {s.full && <button type="button" onClick={() => s.set({ full: false })} className="fixed top-2 right-2 z-30 btn btn-plain !py-1">Exit full screen</button>}
+      <ApprovalHost /><Toasts />
     </div>
   );
 };
-
-export default App;
+const Center: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="h-screen flex items-center justify-center p-6">{children}</div>;

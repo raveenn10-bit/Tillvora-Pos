@@ -1,92 +1,56 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AuthSession, ProfitSummaryReport } from "@/types";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
-export const isTauriRuntime = (): boolean =>
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Row = Record<string, any>;
 
-export async function ipcCheckInitialized(): Promise<boolean> {
-  if (!isTauriRuntime()) return false;
-  return invoke<boolean>("check_initialized");
-}
-
-export async function ipcInitializeBusiness(payload: Record<string, unknown>): Promise<{
-  business_id: number;
-  admin_user_id: number;
-  offline_recovery_key: string;
-}> {
-  if (!isTauriRuntime()) {
-    return {
-      business_id: 1,
-      admin_user_id: 1,
-      offline_recovery_key: "TVR4-8K2P-9M7X-3Q6N-5W1Z-2B4C",
-    };
+export class AppError extends Error {
+  constructor(public code: string, message: string, public permission?: string) {
+    super(message);
   }
-  return invoke("initialize_business", { payload });
 }
+export const inTauri = () => "__TAURI_INTERNALS__" in window;
+const bridge = import.meta.env.DEV ? import.meta.env.VITE_DEV_BRIDGE : undefined;
+export const available = () => inTauri() || !!bridge;
 
-export async function ipcLoginPassword(username: string, password: string): Promise<AuthSession> {
-  return invoke<AuthSession>("login_password", { username, password });
-}
+let onAuth: () => void = () => {};
+export const setAuthHandler = (f: () => void) => { onAuth = f; };
 
-export async function ipcLoginPin(username: string, pin: string): Promise<AuthSession> {
-  return invoke<AuthSession>("login_pin", { username, pin });
-}
-
-export async function ipcRecoverPassword(
-  username: string,
-  recoveryKey: string,
-  newPassword: string,
-): Promise<void> {
-  return invoke("recover_password_offline", { username, recoveryKey, newPassword });
-}
-
-export async function ipcFinalizeSale(payload: Record<string, unknown>): Promise<{
-  sale_id: number;
-  invoice_number: string;
-  net_total_cents: number;
-  change_cents: number;
-  credit_cents: number;
-  created_at: string;
-}> {
-  return invoke("finalize_sale", { payload });
-}
-
-export async function ipcSwitchBusinessProfile(
-  businessId: number,
-  profileCode: string,
-): Promise<void> {
-  if (!isTauriRuntime()) return;
-  return invoke("switch_business_profile", { businessId, profileCode });
-}
-
-export async function ipcGetProfitReport(
-  businessId: number,
-  fromDate: string,
-  toDate: string,
-): Promise<ProfitSummaryReport> {
-  return invoke<ProfitSummaryReport>("get_profit_report", { businessId, fromDate, toDate });
-}
-
-export async function ipcCreateBackup(
-  businessId: number,
-  userId: number | null,
-  backupType: string,
-  customDir?: string,
-): Promise<{
-  backup_path: string;
-  file_size_bytes: number;
-  sha256_checksum: string;
-  schema_version: string;
-  created_at: string;
-}> {
-  return invoke("create_backup", { businessId, userId, backupType, customDir });
-}
-
-export async function ipcGetPrinters(): Promise<
-  { name: string; is_default: boolean; driver_source: string }[]
-> {
-  if (!isTauriRuntime()) {
-    return [{ name: "Windows Default Thermal / A4 Printer", is_default: true, driver_source: "Preview" }];
+/** Every screen talks to the engine through here. There is no simulated data path. */
+export async function call<T = Row>(cmd: string, args: Row = {}): Promise<T> {
+  try {
+    if (inTauri()) return await invoke<T>("core_invoke", { cmd, args });
+    if (!bridge) throw new AppError("NO_ENGINE", "Open this in the TILLVORA POS application.");
+    const r = await (await fetch(`${bridge}/${cmd}`, { method: "POST", body: JSON.stringify(args) })).json();
+    if (r.err) throw r.err;
+    return r.ok as T;
+  } catch (e) {
+    const x = e as { code?: string; message?: string; permission?: string };
+    const err = e instanceof AppError ? e : new AppError(x.code ?? "UNKNOWN", x.message ?? String(e), x.permission ?? undefined);
+    if (err.code === "AUTH" && !["login", "recover", "approve", "backup_restore", "boot"].includes(cmd)) onAuth();
+    throw err;
   }
-  return invoke("get_printers");
+}
+
+export async function pickFile(name: string, extensions: string[]): Promise<string | null> {
+  if (inTauri()) return (await open({ multiple: false, directory: false, filters: [{ name, extensions }] })) as string | null;
+  return window.prompt(`Path to ${name}`);
+}
+export async function pickFolder(): Promise<string | null> {
+  if (inTauri()) return (await open({ directory: true, multiple: false })) as string | null;
+  return window.prompt("Folder path");
+}
+/** undefined: the user cancelled. null: no dialog here, use the store's Reports folder. */
+export async function pickSave(name: string): Promise<string | null | undefined> {
+  if (!inTauri()) return null;
+  const ext = name.split(".").pop()!;
+  return (await save({ defaultPath: name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })) ?? undefined;
+}
+export function readFile(f: File): Promise<string> {
+  return new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(f);
+  });
 }
