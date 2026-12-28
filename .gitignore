@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-installer/
+target/
+.wrangler/
+.dev.vars
+.env
+*.tvbak
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+test-results/
