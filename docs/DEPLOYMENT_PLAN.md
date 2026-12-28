@@ -1,6 +1,6 @@
 # Deployment plan
 
-Done so far, in the chamodhasini2003@gmail.com Cloudflare account: an empty D1 database and the address name `harsh-apex.workers.dev`. The website itself is not live yet. Payments stay off until the keys are added. Each step below needs the owner's go-ahead.
+**Live since 28 December 2026, payments off.** Worker `tillvora` (https://tillvora.harsh-apex.workers.dev) in the chamodhasini2003@gmail.com Cloudflare account, built from `main` on every push. D1 is migrated and `SESSION_SECRET` is set. Still open: R2, email, licence key, Payments.lk, approvals.
 
 1. **Owner decisions:** seller's legal name, domain, prices, tax, refund, licence and privacy texts, the 14-day evaluation.
 2. **Cloudflare:** switch on R2 (Cloudflare asks for a payment card), run `npx wrangler r2 bucket create tillvora-releases`, leave public access off, then turn on the `r2_buckets` line in `wrangler.jsonc`. Until then the site works, but downloads and uploads answer "not set up yet".
@@ -21,4 +21,4 @@ Done so far, in the chamodhasini2003@gmail.com Cloudflare account: an empty D1 d
 Export D1 every week and keep a copy outside Cloudflare. Practise a restore every three months. Look at **Overview** each day for "Needs a person". Check Cloudflare, email and Payments.lk prices before launch; running costs are not zero.
 
 ## The domain
-A Worker can use `pos.harshapex.com.lk` directly only if the whole `harshapex.com.lk` domain is managed in the same Cloudflare account. That means changing its nameservers at the .lk registry, after copying every existing record (main website and email included). The other way is a small Vercel project at `pos.harshapex.com.lk` that forwards everything to the Worker; nothing else on the domain changes, but large downloads then pass through Vercel's limits.
+`pos.harshapex.com.lk` is a CNAME to `tillvora-pos.pages.dev`, set in the LK Domain Registry panel. That small Pages project only passes every request to the Worker, so the nameservers of `harshapex.com.lk` did not have to change. The registry publishes changes in batches; the old record can stay in caches for up to a day.

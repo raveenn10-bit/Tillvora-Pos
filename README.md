@@ -8,7 +8,7 @@
 | `docs/` | Audit closure, tests, security, payments, admin, deployment |
 | `release/` | Customer guides (PDF) and release manifest |
 
-**Status:** nothing is deployed and no payment has been made. Read `docs/KNOWN_LIMITATIONS.md` before selling anything.
+**Status:** the website is live with payments off. No payment has been made. Read `docs/KNOWN_LIMITATIONS.md` before selling anything.
 
 ## Run the website on your computer
 ```
