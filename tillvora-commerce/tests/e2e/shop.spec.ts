@@ -27,7 +27,7 @@ test.afterAll(() => { bridge?.kill(); if (dir) rmSync(dir, { recursive: true, fo
 test("every public page renders without scripts, errors or sideways scrolling", async ({ browser, page }) => {
   test.setTimeout(240_000);
   watch(page);
-  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/guide", "/si/guide", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
+  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/guide", "/si/guide", "/how-to-buy", "/si/how-to-buy", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const p of paths) {
     await plain.goto(p); await expect(plain.locator("h1"), p).toHaveCount(1); expect(await plain.title()).toBeTruthy();

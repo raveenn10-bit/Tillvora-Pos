@@ -5,8 +5,18 @@ type Row = Record<string, any>;
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export async function makeCode(e: Env, licenseId: string) {
-  const raw = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => CODE[b % 32]).join(""), code = `TLV-${raw.match(/.{5}/g)!.join("-")}`, t = now();
-  await e.DB.batch([e.DB.prepare("DELETE FROM activation_codes WHERE license_id = ? AND used_binding IS NULL").bind(licenseId), e.DB.prepare("INSERT INTO activation_codes VALUES (?,?,?,NULL,?)").bind(await sha(code), licenseId, t + 7 * 86400, t)]);
+  return saveCode(e, licenseId, crypto.getRandomValues(new Uint8Array(20)));
+}
+/** The code in the receipt email. It is worked out from the message id and a secret, so a retry sends the same text and the code itself is never stored. */
+export async function mailCode(e: Env, licenseId: string, mailId: string) {
+  if (!e.SESSION_SECRET) throw new Error("SESSION_SECRET is not set");
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(e.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return (await saveCode(e, licenseId, new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`mail-code:${mailId}:${licenseId}`))).slice(0, 20))).code;
+}
+/** Several codes may be open for one licence (the emailed one and one shown in the account). The licence still allows only its number of computers. */
+async function saveCode(e: Env, licenseId: string, bytes: Uint8Array) {
+  const raw = [...bytes].map((b) => CODE[b % 32]).join(""), code = `TLV-${raw.match(/.{5}/g)!.join("-")}`, t = now();
+  await e.DB.batch([e.DB.prepare("DELETE FROM activation_codes WHERE license_id = ? AND used_binding IS NULL AND expires_at < ?").bind(licenseId, t), e.DB.prepare("INSERT INTO activation_codes VALUES (?,?,?,NULL,?) ON CONFLICT(code_hash) DO NOTHING").bind(await sha(code), licenseId, t + 7 * 86400, t)]);
   return { code, expires_at: t + 7 * 86400 };
 }
 

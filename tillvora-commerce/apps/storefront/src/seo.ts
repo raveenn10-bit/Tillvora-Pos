@@ -1,4 +1,7 @@
 import { BUSINESSES, FAQ, FEATURES, type Lang, type T2 } from "./content";
+import buyTimes from "./buy-times.json";
+/** Chapters of the buying video. buy-times.json has when each begins, and last the length. */
+export const BUY_CH: T2[] = [["Choose a package", "පැකේජය තෝරන්න"], ["Your details", "විස්තර දෙන්න"], ["Pay", "ගෙවන්න"], ["Download", "බාගන්න"], ["The licence email", "බලපත්‍රය එන email එක"], ["Install", "ස්ථාපනය කරන්න"], ["Activate", "සක්‍රිය කරන්න"]];
 export interface QA { q: T2; a: T2 }
 /** Search titles and three plain answers for each kind of shop. Every answer describes something the program does today. */
 export const SHOP_SEO: Record<string, { t: T2; qa: QA[] }> = {
@@ -76,6 +79,8 @@ export const structured = (l: Lang, path: string, title: string, desc: string, t
   if (path !== "/") g.push({ "@type": "BreadcrumbList", itemListElement: [["TILLVORA POS", "/"], ...(shop ? [[i ? "කඩ වර්ග" : "Industries", "/industries"]] : []), [title, path]].map(([name, p], n) => ({ "@type": "ListItem", position: n + 1, name, item: url(p) })) });
   if (path === "/faq") g.push(faq(l, [...FAQ, ...MORE_FAQ])); if (shop) g.push(faq(l, SHOP_SEO[shop].qa)); if (path === "/offline-pos") g.push(faq(l, OFFLINE.qa));
   if (path === "/industries") g.push({ "@type": "ItemList", itemListElement: BUSINESSES.map((b, n) => ({ "@type": "ListItem", position: n + 1, name: i ? b.si : b.en, url: url(`/business/${b.slug}`) })) });
-  if (path === "/guide") g.push({ "@type": "VideoObject", name: i ? "TILLVORA POS භාවිත කරන හැටි" : "How to use TILLVORA POS", description: desc, thumbnailUrl: `${SITE}/media/guide-si.webp`, uploadDate: "2026-12-28T18:14:00+05:30", duration: "PT3M57S", contentUrl: `${SITE}/api/media/guide-si.mp4`, inLanguage: "si", publisher: ORG, hasPart: ["ස්ථාපනය", "පළමු වතාවේ සැකසීම", "භාණ්ඩ එකතු කිරීම", "බිල් කිරීම", "ණයට දීම", "බඩු ලැබුණාම", "වාර්තා බැලීම", "උපස්ථ ගැනීම", "සක්‍රිය කිරීම"].map((name, n) => ({ "@type": "Clip", name, startOffset: Math.floor(times[n]), endOffset: Math.floor(times[n + 1] ?? 237), url: `${url("/guide")}?t=${Math.floor(times[n])}` })) });
+  const film = (file: string, page: string, name: string, end: number, date: string, clips: string[], at: number[]) => g.push({ "@type": "VideoObject", name, description: desc, thumbnailUrl: `${SITE}/media/${file}-si.webp`, uploadDate: date, duration: `PT${Math.floor(end / 60)}M${Math.floor(end % 60)}S`, contentUrl: `${SITE}/api/media/${file}-si.mp4`, inLanguage: "si", publisher: ORG, hasPart: clips.map((name, n) => ({ "@type": "Clip", name, startOffset: Math.floor(at[n]), endOffset: Math.floor(at[n + 1] ?? end), url: `${url(page)}?t=${Math.floor(at[n])}` })) });
+  if (path === "/guide") film("guide", path, i ? "TILLVORA POS භාවිත කරන හැටි" : "How to use TILLVORA POS", 237, "2026-12-28T18:14:00+05:30", ["ස්ථාපනය", "පළමු වතාවේ සැකසීම", "භාණ්ඩ එකතු කිරීම", "බිල් කිරීම", "ණයට දීම", "බඩු ලැබුණාම", "වාර්තා බැලීම", "උපස්ථ ගැනීම", "සක්‍රිය කිරීම"], times);
+  if (path === "/how-to-buy") film("buy", path, i ? "TILLVORA POS මිලදී ගෙන සක්‍රිය කරන හැටි" : "How to buy and activate TILLVORA POS", buyTimes[BUY_CH.length], "2026-12-28T19:00:00+05:30", BUY_CH.map((c) => c[1]), buyTimes);
   return g.length ? { "@context": "https://schema.org", "@graph": g } : null;
 };

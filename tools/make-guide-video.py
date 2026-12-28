@@ -1,10 +1,13 @@
 """The guide video, from the steps filmed by tillvora-pos/tests/capture/guide.spec.ts. Run from the repository root.
-python3 tools/make-guide-video.py [stills]   Needs Chrome, ffmpeg and: pip install opencv-python-headless numpy"""
+python3 tools/make-guide-video.py [buy] [stills]   "buy" is the film from tillvora-commerce/tests/capture/buy.spec.ts
+   Needs Chrome, ffmpeg and: pip install opencv-python-headless numpy"""
 import base64, json, math, pathlib, subprocess, sys, wave
 import cv2, numpy as np
-R = pathlib.Path("tillvora-pos/test-results/guide"); T = pathlib.Path("/tmp/guide-video"); T.mkdir(exist_ok=True); OUT = pathlib.Path("release/guides/TILLVORA-Guide-Video-Sinhala.mp4")
+BUY = "buy" in sys.argv
+R = pathlib.Path("tillvora-commerce/test-film" if BUY else "tillvora-pos/test-results/guide"); T = pathlib.Path("/tmp/buy-video" if BUY else "/tmp/guide-video"); T.mkdir(exist_ok=True); OUT = pathlib.Path(f"release/guides/TILLVORA-{'How-To-Buy' if BUY else 'Guide'}-Video-Sinhala.mp4")
 B = json.loads((R / "beats.json").read_text()); W, H, AH, FPS = 1920, 1080, 930, 30
 CH = ["", "පළමු වතාවේ සැකසීම", "භාණ්ඩ එකතු කිරීම", "බිල් කිරීම", "ණයට දීම", "බඩු ලැබුණාම", "වාර්තා බැලීම", "උපස්ථ ගැනීම", "සක්‍රිය කිරීම"]
+if BUY: CH = ["", "පැකේජය තෝරන්න", "විස්තර දෙන්න", "ගෙවන්න", "බාගන්න", "බලපත්‍රය එන email එක", "ස්ථාපනය කරන්න", "සක්‍රිය කරන්න"]
 f = pathlib.Path("tillvora-commerce/node_modules"); b64 = lambda p: base64.b64encode(pathlib.Path(p).read_bytes()).decode(); img = pathlib.Path("tillvora-commerce/apps/storefront/public")
 CSS = "".join(f"@font-face{{font-family:S;font-weight:{w};src:url(data:font/woff2;base64,{b64(f / f'@fontsource/noto-sans-sinhala/files/noto-sans-sinhala-sinhala-{w}-normal.woff2')})}}" for w in (400, 700)) + f"@font-face{{font-family:M;font-weight:200 800;src:url(data:font/woff2;base64,{b64(f / '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2')})}}*{{box-sizing:border-box;margin:0}}body{{font-family:M,S;color:#fff}}"
 def shoot(jobs):
@@ -20,9 +23,15 @@ pic = f"<img class=pic src='data:image/webp;base64,{b64(img / 'img/step-2-800.we
 CARDS = {"intro": (4.2, card(f"{logo}<h1>TILLVORA POS<br>භාවිත කරන හැටි</h1><h2>මුල් සැකසුමේ සිට දිනපතා බිල්පත දක්වා, පියවර 8කින්</h2>")),
  "install": (8.5, card(f"{pic}<h1 style='font-size:68px'>මුලින්ම ස්ථාපනය කරන්න</h1><ol><li>වෙබ් අඩවියේ ගිණුමෙන් <b>TILLVORA-POS-Setup.exe</b> බාගන්න</li><li>එය දෙවරක් ඔබා Yes ඔබන්න</li><li>Start මෙනුවෙන් <b>TillvoraPOS</b> විවෘත කරන්න</li></ol>")),
  "end": (6.5, card(f"{logo}<h1 style='font-size:76px'>දැන් ඔබට බිල් කරන්න පුළුවන්</h1><h2>උදව් ඕන නම් WhatsApp 077 066 3154<br>pos.harshapex.com.lk/guide</h2>")),
- **{f"c{i}": (1.9, card(f"<b class=n>{i}</b><h1>{CH[i]}</h1>")) for i in range(1, 9)}}
+ **{f"c{i}": (1.9, card(f"<b class=n>{i}</b><h1>{CH[i]}</h1>")) for i in range(1, len(CH))}}
+if BUY:
+    CARDS["intro"] = (4.6, card(f"{logo}<h1 style='font-size:78px'>TILLVORA POS<br>මිලදී ගෙන සක්‍රිය කරන හැටි</h1><h2>පියවර 7කින්. මෙහි ඇති නම, ඇණවුම සහ මිල උදාහරණ පමණයි.</h2>")); del CARDS["install"]
+    CARDS["pay"] = (13, card("<h1 style='font-size:64px'>Payments.lk ගෙවීම් පිටුව විවෘත වෙනවා</h1><ol style='width:1500px'><li>මුදල හරිද බලන්න</li><li>කාඩ් විස්තර දාන්නේ එතන විතරයි. අපිට කාඩ් අංකය පේන්නේ නැහැ</li><li>බැංකුව OTP එකක් ඇසුවොත් එය දාන්න</li><li>ඉවර වුණාම අපේ පිටුවට ඉබේම එනවා. එතකන් පිටුව වහන්න එපා</li></ol><h2 style='color:#ffd479'>කාඩ් අංකය හෝ OTP එක phone එකෙන් කිසිවෙකුට දෙන්න එපා.</h2>"))
+    CARDS["setup"] = (12, card(f"{pic}<h1 style='font-size:62px'>පරිගණකයේ ස්ථාපනය කරන්න</h1><ol><li><b>TILLVORA-POS-Setup.exe</b> දෙවරක් ඔබන්න</li><li><b>Yes</b> ඔබා පියවර අනුගමනය කරන්න</li><li>Windows අනතුරු ඇඟවුවොත්, ඔබේම ගිණුමෙන් ගත් ගොනුවක් නම් <b>More info</b>, <b>Run anyway</b></li><li>කඩයේ නම දමා සකසන්න</li></ol>"))
+    CARDS["end"] = (6.5, card(f"{logo}<h1 style='font-size:76px'>දැන් බිල් කරන්න පටන් ගන්න</h1><h2>උදව් ඕන නම් WhatsApp 077 066 3154<br>pos.harshapex.com.lk/how-to-buy</h2>"))
 caps = {}; last = ""; lc = 0
 for b in B:
+    if b.get("card"): continue
     if b["cap"] or b["ch"] != lc: last = b["cap"] or CH[b["ch"]]; lc = b["ch"]
     b["shown"] = (b["ch"], last); caps[b["shown"]] = None
 jobs = []
@@ -49,12 +58,13 @@ plan, clicks, t, prev, ch, pos = [], [], 0.0, (1, 640, 310), 0, (900, 330)
 def add(kind, d, **k):
     global t
     plan.append(dict(kind=kind, t=t, d=d, **k)); t += d
-add("card", CARDS["intro"][0], n="intro"); add("card", CARDS["install"][0], n="install")
+add("card", CARDS["intro"][0], n="intro"); BUY or add("card", CARDS["install"][0], n="install")
 for i, b in enumerate(B):
     if b["ch"] != ch: ch = b["ch"]; add("card", CARDS[f"c{ch}"][0], n=f"c{ch}"); prev = (1, 640, 310)
+    if b.get("card"): add("card", CARDS[b["card"]][0], n=b["card"]); continue
     move = 0.6 if b["x"] >= 0 else 0.2; act = move + (0.28 if b["click"] else 0); typed = max(0, len(b["to"]) - 1) * 0.13
     need = 1.3 + len(b["cap"]) * 0.062 if b["cap"] else 1.3
-    if i + 1 < len(B) and not B[i + 1]["cap"] and B[i + 1]["ch"] == ch: need *= .75
+    if i + 1 < len(B) and not B[i + 1].get("card") and not B[i + 1]["cap"] and B[i + 1]["ch"] == ch: need *= .75
     cam = (b["zoom"], b["cx"], b["cy"]) if b["zoom"] > 1 else (1, 640, 310); p = (b["x"], b["y"]) if b["x"] >= 0 else pos
     d = max(need, act + typed + 0.9) + b["hold"]
     if b["click"]: clicks.append(t + move + .05)
@@ -75,7 +85,7 @@ def frame(q, u):
         o = app.copy(); cv2.circle(o, (int(sx), int(sy)), int(14 + 70 * ease(c / .4)), (255, 85, 49), 6, cv2.LINE_AA); a = 1 - c / .4; app = cv2.addWeighted(o, a, app, 1 - a, 0)
     put(app, cur, sx - 8, sy - 6); fr = np.empty((H, W, 3), np.uint8); fr[:AH] = app; fr[AH:] = caps[b["shown"]]; fr[AH:AH + 6] = (58, 38, 26); fr[AH:AH + 6, :int(W * (q["t"] + u) / total)] = (129, 185, 22); return fr
 if "stills" in sys.argv:
-    pick = [q for q in plan if q["kind"] == "beat"][::5]; ims = [cards["intro"], cards["install"], cards["c3"], cards["end"]] + [frame(q, q["d"] - .05) for q in pick]
+    pick = [q for q in plan if q["kind"] == "beat"][::5]; ims = [*[cards[k] for k in ("intro", "install", "pay", "setup", "c3", "end") if k in cards]] + [frame(q, q["d"] - .05) for q in pick]
     ims = [cv2.resize(i, (640, 360), interpolation=cv2.INTER_AREA) for i in ims]; ims += [np.zeros_like(ims[0])] * (-len(ims) % 3); cv2.imwrite(str(T / "stills.png"), np.vstack([np.hstack(ims[i:i + 3]) for i in range(0, len(ims), 3)])); sys.exit()
 # Soft music made here, and a small click when the pointer presses
 SR = 44100; n = int(total * SR) + SR; mix = np.zeros(n)
@@ -97,4 +107,5 @@ i = 0
 for q in plan:
     while i / FPS < q["t"] + q["d"] - 1e-6: ff.stdin.write(frame(q, i / FPS - q["t"]).tobytes()); i += 1
 ff.stdin.close(); assert ff.wait() == 0; OUT.write_bytes(tmp.read_bytes()); print(OUT, OUT.stat().st_size, i / FPS)
+json.dump([round(q["t"], 1) for q in plan if q["kind"] == "card" and q["n"][0] == "c" and q["n"][1:].isdigit()] + [round(total, 1)], open(T / "chapters.json", "w"))
 json.dump([[q["b"]["ch"], q["t"]] for q in plan if q["kind"] == "beat"], open(T / "times.json", "w"))

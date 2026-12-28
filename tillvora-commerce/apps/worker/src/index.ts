@@ -222,6 +222,7 @@ ${d.lines.map((l) => `- ${l}`).join("\n")}
 - [Offline or cloud POS](${u}/offline-pos)
 - [Questions and answers](${u}/faq)
 - [Guide and video](${u}/guide)
+- [How to buy, download and activate](${u}/how-to-buy)
 - [Try it in the browser](${u}/demo)
 - [Requirements](${u}/requirements)
 - [Sinhala site](${u}/si)
@@ -233,7 +234,7 @@ ${d.lines.map((l) => `- ${l}`).join("\n")}
 });
 /** The guide video. Phones ask for it in pieces, which the static file store does not answer. */
 app.get("/api/media/:f", async (c) => {
-  const f = c.req.param("f"); if (!/^guide-[a-z]{2}\.mp4$/.test(f)) throw new Fail(404, "NOT_FOUND", "Not found.");
+  const f = c.req.param("f"); if (!/^(guide|buy)-[a-z]{2}\.mp4$/.test(f)) throw new Fail(404, "NOT_FOUND", "Not found.");
   const r = await c.env.ASSETS.fetch(new URL(`/media/${f}`, c.req.url)); if (!r.ok) throw new Fail(404, "NOT_FOUND", "Not found.");
   const h: Record<string, string> = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400" }, m = c.req.header("Range")?.match(/^bytes=(\d*)-(\d*)$/);
   const b = await r.arrayBuffer(), n = b.byteLength; if (!m || (!m[1] && !m[2])) return new Response(b, { headers: { ...h, "Content-Length": String(n) } });

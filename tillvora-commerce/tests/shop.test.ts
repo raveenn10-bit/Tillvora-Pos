@@ -87,7 +87,7 @@ describe("happy path", () => {
     expect((await hook(paidEvent(ord))).status).toBe(200);
     s = await licences(b, ord);
     expect(s.payment_state).toBe("paid"); expect(s.licenses).toHaveLength(1);
-    expect(mails.filter((m) => /Payment received/.test(m.subject))).toHaveLength(1);
+    expect(mails.filter((m) => /Your TILLVORA POS licence/.test(m.subject))).toHaveLength(1);
     expect(mails[0].text).not.toMatch(/api\/download|r2\./);
     const g = await b.json("POST", "/api/download-grants", { entitlement_id: s.licenses[0].entitlement_id, artifact_id: s.files[0].id });
     const d = await b.req("GET", g.body.url);
@@ -392,6 +392,14 @@ describe("email", () => {
     mailDown = true; const b = new Browser(), ord = await buy(b); await hook(paidEvent(ord)); expect((await licences(b, ord)).licenses).toHaveLength(1);
     mailDown = false; await env.DB.prepare("UPDATE email_outbox SET next_at = 1").run(); await Promise.all([sendMail(env), sendMail(env)]); expect(mails.filter((m) => m.key === `paid:${ord}`)).toHaveLength(1);
     mailDown = true; await env.DB.prepare("UPDATE email_outbox SET state = 'queued', attempts = 7, next_at = 1").run(); await sendMail(env); expect(await num("SELECT COUNT(*) n FROM email_outbox WHERE state = 'dead'")).toBe(1);
+  });
+  it("emails the licence, and its code activates one computer", async () => {
+    const b = new Browser(), ord = await buy(b); await hook(paidEvent(ord)); const id = (await licences(b, ord)).licenses[0].license_id; await env.DB.prepare("UPDATE email_outbox SET state = 'queued', next_at = 1 WHERE template = 'paid'").run(); mails.length = 0; await sendMail(env); const m = mails.find((x) => x.text.includes(id))!, code = m.text.match(/TLV(-[A-Z0-9]{5}){4}/)![0];
+    await env.DB.prepare("UPDATE email_outbox SET state = 'queued', next_at = 1 WHERE template = 'paid'").run(); mails.length = 0; await sendMail(env); expect(mails.find((x) => x.text.includes(id))!.text).toBe(m.text); // a retry is word for word the same
+    expect(await num(`SELECT COUNT(*) n FROM email_outbox WHERE data_json LIKE '%${code}%'`)).toBe(0);
+    await b.json("POST", `/api/licenses/${id}/activation-code`, {}); // showing another code does not spoil the emailed one
+    const go = async (r: unknown) => (await new Browser().json("POST", "/api/activation/complete", { token: code, request: r })).status, d = await device(), other = await device();
+    expect([await go(await d.make()), await go(await other.make())]).toEqual([200, 400]);
   });
   it("escapes names and cannot be given extra headers", () => { const m = render("paid", "si", { order: "x\r\nBcc: a@b.c", name: "<img onerror=x>", item: "i", total: "t", url: "https://a/?x=\"" }, "k", "a@b.c"); expect(m.html).not.toContain("<img"); expect(m.subject).not.toMatch(/[\r\n]/); expect(m.html).toContain("ස්තූතියි"); });
 });

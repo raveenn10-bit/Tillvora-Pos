@@ -1,11 +1,20 @@
 import { LocalMail, render, ResendMail, type EmailProvider } from "../../../packages/email";
 import { type Env, isLocal, log, now } from "./env";
+import { mailCode } from "./licensing";
 import { reconcile, releaseHeld } from "./orders";
 type Row = Record<string, any>;
 export function mailer(e: Env): EmailProvider | null {
   const key = e.EMAIL_PROVIDER_API_KEY || e.RESEND_API_KEY;
   if (key && e.EMAIL_FROM) return new ResendMail(key, e.EMAIL_FROM);
   return isLocal(e) ? new LocalMail() : null;
+}
+/** Adds the licence to the receipt email at the moment it is sent, so no working code sits in the message table. */
+async function withLicence(e: Env, m: Row) {
+  const d = JSON.parse(m.data_json); if (m.template !== "paid") return d;
+  const day = (t: number | null) => (t ? new Date(t * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "long", year: "numeric" }) : "");
+  const l = (await e.DB.prepare("SELECT l.* FROM licenses l JOIN entitlements n ON n.id = l.entitlement_id WHERE n.order_id = ? AND l.state = 'active' AND n.state = 'active' ORDER BY n.unit_index").bind(d.order).all<Row>()).results, r = await e.DB.prepare("SELECT number FROM receipts WHERE order_id = ?").bind(d.order).first<number>("number");
+  const codes: string[] = []; for (const x of l) codes.push(await mailCode(e, x.id, m.id));
+  return { ...d, receipt: r ? `R-${r}` : "", licences: l.map((x) => x.id).join("\n"), codes: codes.join("\n"), computers: String(l.reduce((a, x) => a + x.max_devices, 0) || ""), updates: day(l[0]?.updates_until), support: day(l[0]?.support_until), test: l[0]?.environment === "test" ? "1" : "", guide: `${e.APP_URL}${m.locale === "si" ? "/si" : ""}/how-to-buy` };
 }
 /** Sends what is due. A lease stops two runs taking the same message; the job key makes a resend safe at the provider. */
 export async function sendMail(e: Env, p = mailer(e)) {
@@ -14,7 +23,7 @@ export async function sendMail(e: Env, p = mailer(e)) {
   const due = await e.DB.prepare("UPDATE email_outbox SET state = 'sending', lease_until = ?1, attempts = attempts + 1 WHERE id IN (SELECT id FROM email_outbox WHERE (state = 'queued' AND next_at <= ?2) OR (state = 'sending' AND lease_until < ?2) ORDER BY next_at LIMIT 20) RETURNING *").bind(t + 120, t).all<Row>();
   for (const m of due.results) {
     try {
-      const id = await p.send(render(m.template, m.locale, JSON.parse(m.data_json), m.job_key, m.to_email));
+      const id = await p.send(render(m.template, m.locale, await withLicence(e, m), m.job_key, m.to_email));
       // Sign-in links are removed once sent; a stored link would be a stored password
       await e.DB.prepare("UPDATE email_outbox SET state = 'sent', provider_id = ?1, lease_until = NULL, last_error = NULL, data_json = CASE WHEN template = 'magic_link' AND ?3 = 0 THEN '{}' ELSE data_json END WHERE id = ?2").bind(id, m.id, isLocal(e) ? 1 : 0).run();
     } catch (x) {
