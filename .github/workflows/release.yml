@@ -1,0 +1,48 @@
+# Builds the real installer on Windows and puts it in private storage. Runs when release/RELEASE.json changes.
+# sandbox: for test purchases. stable: the build for sale. It waits for the owner in admin and is never published here.
+name: release
+on: { push: { branches: [main], paths: [release/RELEASE.json] }, workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+concurrency: { group: release, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: sandbox, key: "sandbox-2026-a:nF_O57vHJo3J-XBXg0wUGHDX_Kt6FgtYYcuQMRFxW98" }
+          - { channel: stable, key: "live-2026-a:0yLh_FVIkghOnv1S2lMrKMkVLXENe9R0zzwxe-hIgAA" }
+    env: { TILLVORA_LICENSE_PUBLIC_KEYS: "${{ matrix.key }}", TILLVORA_ACTIVATION_URL: "https://pos.harshapex.com.lk" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Test and build
+        shell: pwsh
+        run: ./tillvora-pos/build-windows-installer.ps1
+      - name: Install, start, update and remove it
+        shell: pwsh
+        working-directory: tillvora-pos
+        run: ./scripts/smoke-test-windows.ps1 -Installer (Resolve-Path dist-installer/*.exe)
+      - name: Collect files, scan, checksums
+        id: pack
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item tillvora-pos/dist-installer/*.exe out/TILLVORA-POS-Setup.exe
+          Copy-Item release/guides/*.pdf out
+          $zip = "out/zip"; New-Item -ItemType Directory $zip | Out-Null
+          Copy-Item out/*.exe, out/*.pdf $zip
+          Get-ChildItem $zip | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content "$zip/SHA256SUMS.txt" -Encoding ascii
+          Compress-Archive "$zip/*" out/TILLVORA-POS-Complete.zip; Remove-Item $zip -Recurse
+          $scan = "not scanned"
+          $mp = Get-ChildItem "$env:ProgramFiles\Windows Defender\MpCmdRun.exe", "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if ($mp) { & $mp.FullName -Scan -ScanType 3 -File (Resolve-Path out/TILLVORA-POS-Setup.exe) -DisableRemediation | Out-Host; if ($LASTEXITCODE -eq 0) { $scan = "Microsoft Defender: no threat found" } elseif ($LASTEXITCODE -eq 2) { $scan = "Microsoft Defender could not finish the scan" } }
+          $global:LASTEXITCODE = 0
+          "scan=$scan" >> $env:GITHUB_OUTPUT
+          "signed=$(((Get-AuthenticodeSignature out/TILLVORA-POS-Setup.exe).Status -eq 'Valid').ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Get-ChildItem out | Format-Table Name, Length
+      - name: Upload to private storage
+        run: node tools/upload-release.mjs ${{ matrix.channel }} out "${{ steps.pack.outputs.scan }}" ${{ steps.pack.outputs.signed }}

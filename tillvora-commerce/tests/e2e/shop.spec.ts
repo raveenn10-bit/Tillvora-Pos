@@ -26,7 +26,7 @@ test.afterAll(() => { bridge?.kill(); if (dir) rmSync(dir, { recursive: true, fo
 
 test("every public page renders without scripts, errors or sideways scrolling", async ({ browser, page }) => {
   watch(page);
-  const paths = ["/", "/features", "/pricing", "/demo", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/si", "/si/pricing", "/si/business/hardware"];
+  const paths = ["/", "/features", "/pricing", "/demo", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const p of paths) {
     await plain.goto(p); await expect(plain.locator("h1"), p).toHaveCount(1); expect(await plain.title()).toBeTruthy();
@@ -83,10 +83,18 @@ test("admin signs in with two factors, approves the change, and the offline file
   const fresh = () => d1(`UPDATE admin_users SET totp_last_step = 0 WHERE email = '${boss}'`); // stands in for waiting 30 seconds
   await page.goto("/admin"); await page.getByLabel("Email").fill(boss); await page.getByRole("button", { name: "Email me a link" }).click(); await expect(page.getByRole("status")).toBeVisible();
   await page.goto("about:blank"); await page.goto((await mailTo(boss)).replace(/^.*\/admin/, "/admin")); await page.getByLabel(/authenticator app/).fill(totp()); await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible(); await expect(page.getByText("Test environment.")).toBeVisible(); await page.screenshot({ path: `${SHOTS}/admin.png` });
-  for (const t of ["Orders", "Customers", "Prices and codes", "Releases", "Questions", "Email", "Activity", "Settings"]) { await page.getByRole("navigation").getByRole("button", { name: t }).click(); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); }
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible(); await expect(page.getByText("Test environment.")).toBeVisible(); await expect(page.getByTestId("mode")).toHaveText("LOCAL TEST"); await page.screenshot({ path: `${SHOTS}/admin.png` });
+  for (const t of ["Orders", "Customers", "Packages and prices", "Policies", "Releases", "Questions", "Email", "Activity", "Settings"]) { await page.getByRole("navigation").getByRole("button", { name: t }).click(); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); }
   await page.getByRole("navigation").getByRole("button", { name: "Licences" }).click(); await page.getByRole("button", { name: "Approve" }).first().click(); fresh();
   await page.getByLabel("Note to the customer").fill("Disk failure"); await page.getByLabel("Current authenticator code").fill(totp()); await page.getByRole("button", { name: "Confirm" }).click(); await expect(page.getByText("Done.")).toBeVisible();
+
+  // The owner changes a price and starts a promotion; the website follows without a new build
+  await page.getByRole("navigation").getByRole("button", { name: "Packages and prices" }).click(); await page.screenshot({ path: `${SHOTS}/admin-prices.png` });
+  await page.getByRole("button", { name: "Add promotion" }).click(); fresh(); const d = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  await page.getByLabel(/Package code/).fill("standard"); await page.getByLabel("Promotion price (LKR)").fill("12000"); await page.getByLabel("First day").fill(d(-1)); await page.getByLabel("Last day").fill(d(2)); await page.getByLabel("Current authenticator code").fill(totp()); await page.getByRole("button", { name: "Confirm" }).click(); await expect(page.getByText("Done.")).toBeVisible();
+  const shop = await (await browser.newContext()).newPage(); await shop.goto("/pricing"); await expect(shop.getByText("12,000.00")).toBeVisible(); await expect(shop.getByText("15,000.00")).toBeVisible(); await shop.screenshot({ path: `${SHOTS}/pricing-promo.png` });
+  await page.getByRole("button", { name: "End", exact: true }).click(); await page.getByRole("button", { name: "Confirm" }).click(); await expect(page.getByText("No promotions.")).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Policies" }).click(); await expect(page.getByText("Nothing in force yet.").first()).toBeVisible(); await page.screenshot({ path: `${SHOTS}/admin-policies.png` });
 
   // A second computer, with no internet of its own
   bridge!.kill(); await new Promise((r) => setTimeout(r, 300)); rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync(join(tmpdir(), "tv-act-"));

@@ -76,7 +76,8 @@ const Licence: React.FC = () => {
   const act = useAction();
   const L = d?.license;
   return <div className="panel p-4 space-y-4 max-w-2xl">{error && <Note kind="bad">{error}</Note>}{d && <>
-    {d.state === "ACTIVE" && <Note kind="ok">This computer is activated. Edition: {L.edition}. Licence {L.license_id}. It keeps working without internet.{L.environment !== "live" && " (Test licence)"}</Note>}
+    {d.state === "ACTIVE" && <><Note kind="ok">This computer is activated. It keeps working without internet.{L.environment !== "live" && " This is a test licence."}</Note>
+      <dl className="text-xs grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">{[["Package", L.edition], ["Licence", L.license_id], ["Activated on", new Date(L.issued_at * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "long", year: "numeric" })], ["Computer", config!.business.store_name], ["Updates", L.updates_until ? `until ${new Date(L.updates_until * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo" })}. This version keeps working after that.` : "see your package"]].map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold">{k}</dt><dd className="select-all">{v}</dd></div>)}</dl></>}
     {d.state === "EVALUATION" && <Note>Evaluation: {d.days_left} days left. Activate this computer to keep creating invoices after that.</Note>}
     {d.state === "EXPIRED" && <Note kind="bad">The evaluation period has ended. New invoices are stopped until this computer is activated. Your data, reports and backups stay available.</Note>}
     {d.state === "NOT_CONFIGURED" && <Note kind="warn">This build has no licence key, so licensing is switched off. A build for sale must include the publisher's public key.</Note>}

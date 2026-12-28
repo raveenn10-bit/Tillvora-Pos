@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { admin, type App, stepUp } from "./auth";
-import { store, audit, type Env, Fail, log, now, rid } from "./env";
+import { store, audit, creds, setting, type Env, Fail, log, now, rid } from "./env";
+import { FILES } from "./ci";
 import { reconcile, saleBlockers } from "./orders";
 import { sendMail } from "./jobs";
 type Row = Record<string, any>;
@@ -10,7 +11,7 @@ const list = async (e: Env, sql: string, ...b: unknown[]) => (await e.DB.prepare
 const body = async <T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, s: T): Promise<z.infer<T>> => { const r = s.safeParse(await c.req.json().catch(() => null)); if (!r.success) throw new Fail(400, "INVALID", `Check: ${r.error.issues.map((i) => i.path.join(".")).join(", ")}`); return r.data; };
 const reason = z.string().trim().min(3).max(300);
 
-adminApi.get("/me", async (c) => { const a = await admin(c, ""); return c.json({ name: a.name, email: a.email, permissions: [...a.permissions] }); });
+adminApi.get("/me", async (c) => { const a = await admin(c, ""); return c.json({ name: a.name, email: a.email, permissions: [...a.permissions], mode: c.env.PAYMENTS_MODE }); });
 adminApi.get("/summary", async (c) => {
   await admin(c, "orders.view");
   const from = Number(c.req.query("from") ?? 0), to = Number(c.req.query("to") ?? now()), env = c.env.PAYMENTS_MODE === "live" ? "live" : "test";
@@ -49,7 +50,7 @@ adminApi.post("/refunds/:id/decide", async (c) => {
   await audit(c.env, a.id, b.approve ? "refund_approved" : "refund_declined", c.req.param("id"), { reason: b.reason }).run(); return c.json({ ok: true });
 });
 adminApi.get("/customers", async (c) => { await admin(c, "customers.view"); const q = `%${(c.req.query("q") ?? "").replace(/[%_]/g, "")}%`; return c.json(await list(c.env, "SELECT u.id, u.name, m.email, m.verified_at IS NOT NULL verified, u.created_at, u.deletion_requested_at, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = u.id AND o.payment_state = 'paid') orders FROM customers u JOIN customer_emails m ON m.customer_id = u.id WHERE u.name LIKE ?1 OR m.email LIKE ?1 ORDER BY u.created_at DESC LIMIT 100", q)); });
-adminApi.get("/licenses", async (c) => { await admin(c, "licenses.view"); return c.json({ licenses: await list(c.env, "SELECT l.id, l.environment, l.state, l.max_devices, n.edition_id, n.order_id, o.email, (SELECT COUNT(*) FROM activations a WHERE a.license_id = l.id AND a.state = 'active') used FROM licenses l JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY l.created_at DESC LIMIT 200"), transfers: await list(c.env, "SELECT t.*, a.license_id, a.device_label, o.email FROM transfer_requests t JOIN activations a ON a.id = t.activation_id JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY t.state = 'requested' DESC, t.created_at DESC LIMIT 100"), keys: await list(c.env, "SELECT key_id, environment, state, created_at FROM signing_key_metadata") }); });
+adminApi.get("/licenses", async (c) => { await admin(c, "licenses.view"); return c.json({ licenses: await list(c.env, "SELECT l.id, l.environment, l.state, l.max_devices, n.edition_id, n.order_id, o.email, (SELECT COUNT(*) FROM activations a WHERE a.license_id = l.id AND a.state = 'active') used FROM licenses l JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY l.created_at DESC LIMIT 200"), transfers: await list(c.env, "SELECT t.*, a.license_id, a.device_label, o.email FROM transfer_requests t JOIN activations a ON a.id = t.activation_id JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY t.state = 'requested' DESC, t.created_at DESC LIMIT 100"), history: await list(c.env, "SELECT a.id, a.license_id, a.device_label, a.app_version, a.issued_at, a.state, a.released_at, l.environment, o.email FROM activations a JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY a.issued_at DESC LIMIT 200"), keys: await list(c.env, "SELECT key_id, environment, state, created_at FROM signing_key_metadata") }); });
 adminApi.post("/transfers/:id/decide", async (c) => {
   const a = await admin(c, "licenses.act"), b = await body(c, z.object({ approve: z.boolean(), reason, totp: z.string() })), id = c.req.param("id"), t = now();
   await stepUp(c, a, b.totp);
@@ -65,7 +66,35 @@ adminApi.post("/transfers/:id/decide", async (c) => {
 });
 adminApi.post("/licenses/:id/disable", async (c) => { const a = await admin(c, "licenses.act"), b = await body(c, z.object({ reason, totp: z.string() })); await stepUp(c, a, b.totp); await c.env.DB.batch([c.env.DB.prepare("UPDATE licenses SET state = 'activation_disabled' WHERE id = ?").bind(c.req.param("id")), audit(c.env, a.id, "license_disabled", c.req.param("id"), { reason: b.reason })]); return c.json({ ok: true, note: "New activations are stopped. A computer that is already activated keeps working offline." }); });
 
-adminApi.get("/products", async (c) => { await admin(c, "products.edit"); return c.json({ editions: await list(c.env, "SELECT e.*, p.amount_cents, p.owner_approved_at FROM editions e LEFT JOIN prices p ON p.edition_id = e.id AND p.active = 1 ORDER BY e.sort"), coupons: await list(c.env, "SELECT c.*, (SELECT COUNT(*) FROM coupon_redemptions r WHERE r.code = c.code AND r.state = 'used') used FROM coupons c ORDER BY created_at DESC") }); });
+adminApi.get("/products", async (c) => { await admin(c, "products.edit"); return c.json({ editions: await list(c.env, "SELECT e.*, p.amount_cents, p.owner_approved_at FROM editions e LEFT JOIN prices p ON p.edition_id = e.id AND p.active = 1 ORDER BY e.sort"), promotions: await list(c.env, "SELECT * FROM promotions WHERE ended_at IS NULL AND ends_at > ? ORDER BY starts_at", now()), coupons: await list(c.env, "SELECT c.*, (SELECT COUNT(*) FROM coupon_redemptions r WHERE r.code = c.code AND r.state = 'used') used FROM coupons c ORDER BY created_at DESC") }); });
+const months = z.number().int().min(0).max(120).nullable();
+/** Saves a package. A new one starts hidden, with a price that still needs approval. Orders already made keep their own terms. */
+adminApi.post("/editions", async (c) => {
+  const a = await admin(c, "products.edit"), b = await body(c, z.object({ id: z.string().regex(/^[a-z]{3,30}$/), name: z.string().trim().min(2).max(60), summary: z.string().trim().min(2).max(300), summary_si: z.string().trim().min(2).max(300), highlights_en: z.string().trim().max(1500), highlights_si: z.string().trim().max(1500), max_devices: z.number().int().min(1).max(50), support_months: months, update_months: months, visible: z.boolean(), sort: z.number().int().min(0).max(99), amount_cents: z.number().int().min(10_000).max(100_000_000).optional(), totp: z.string() })), t = now();
+  await stepUp(c, a, b.totp);
+  const old = await c.env.DB.prepare("SELECT id FROM editions WHERE id = ?").bind(b.id).first();
+  if (!old && !b.amount_cents) throw new Fail(400, "PRICE", "A new package needs a price.");
+  const s = [c.env.DB.prepare("INSERT INTO editions (id, product_id, name, summary, summary_si, max_devices, visible, sort, support_months, update_months, highlights_en, highlights_si) VALUES (?1,'tillvora-pos',?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) ON CONFLICT(id) DO UPDATE SET name = ?2, summary = ?3, summary_si = ?4, max_devices = ?5, visible = ?6, sort = ?7, support_months = ?8, update_months = ?9, highlights_en = ?10, highlights_si = ?11").bind(b.id, b.name, b.summary, b.summary_si, b.max_devices, old && b.visible ? 1 : 0, b.sort, b.support_months, b.update_months, b.highlights_en, b.highlights_si)];
+  if (!old) s.push(c.env.DB.prepare("INSERT INTO prices VALUES (?,?,'LKR',?,1,NULL,?)").bind(rid("prc"), b.id, b.amount_cents!, t), c.env.DB.prepare("INSERT INTO edition_features VALUES (?, 'core')").bind(b.id), c.env.DB.prepare("INSERT INTO release_entitlements SELECT id, ? FROM releases").bind(b.id));
+  await c.env.DB.batch([...s, audit(c.env, a.id, old ? "package_changed" : "package_created", b.id, { data: { ...b, totp: undefined } })]);
+  return c.json({ ok: true, note: old ? "Saved." : "Draft package created. Approve its price, then switch it on." });
+});
+adminApi.post("/promotions", async (c) => {
+  const a = await admin(c, "settings.edit"), b = await body(c, z.object({ edition: z.string(), amount_cents: z.number().int().min(10_000), starts_at: z.number().int(), ends_at: z.number().int(), totp: z.string() }));
+  await stepUp(c, a, b.totp);
+  const r = b.ends_at > Math.max(now(), b.starts_at) ? await c.env.DB.prepare("INSERT INTO promotions (id, edition_id, amount_cents, starts_at, ends_at, created_by, created_at) SELECT ?1, p.edition_id, ?2, ?3, ?4, ?5, ?6 FROM prices p WHERE p.edition_id = ?7 AND p.active = 1 AND p.amount_cents > ?2").bind(rid("pro"), b.amount_cents, b.starts_at, b.ends_at, a.id, now(), b.edition).run() : null;
+  if (!r?.meta.changes) throw new Fail(400, "PROMOTION", "The price must be lower than the normal price, and the last day must be in the future.");
+  await audit(c.env, a.id, "promotion_started", b.edition, { data: { ...b, totp: undefined } }).run(); return c.json({ ok: true });
+});
+adminApi.post("/promotions/:id/end", async (c) => { const a = await admin(c, "settings.edit"); await c.env.DB.batch([c.env.DB.prepare("UPDATE promotions SET ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(now(), c.req.param("id")), audit(c.env, a.id, "promotion_ended", c.req.param("id"))]); return c.json({ ok: true }); });
+adminApi.get("/policies", async (c) => { await admin(c, "settings.edit"); return c.json(await list(c.env, "SELECT * FROM policy_versions ORDER BY kind, approved_at IS NULL DESC, approved_at DESC")); });
+/** Edits the open draft, or starts the next version. An approved text never changes, because buyers accepted it. */
+adminApi.post("/policies", async (c) => {
+  const a = await admin(c, "settings.edit"), b = await body(c, z.object({ kind: z.enum(["terms", "privacy", "refund", "license", "delivery", "support", "updates", "activation", "backup"]), body_en: z.string().trim().min(20).max(20_000), body_si: z.string().trim().min(20).max(20_000) }));
+  const d = await c.env.DB.prepare("SELECT id FROM policy_versions WHERE kind = ? AND approved_at IS NULL").bind(b.kind).first<string>("id"), n = await c.env.DB.prepare("SELECT COUNT(*) n FROM policy_versions WHERE kind = ?").bind(b.kind).first<number>("n");
+  await c.env.DB.batch([d ? c.env.DB.prepare("UPDATE policy_versions SET body_en = ?, body_si = ?, created_at = ?, created_by = ? WHERE id = ?").bind(b.body_en, b.body_si, now(), a.id, d) : c.env.DB.prepare("INSERT INTO policy_versions (id, kind, version, body_en, body_si, created_at, created_by) VALUES (?,?,?,?,?,?,?)").bind(rid("pol"), b.kind, `v${n! + 1}`, b.body_en, b.body_si, now(), a.id), audit(c.env, a.id, "policy_draft_saved", b.kind)]);
+  return c.json({ ok: true });
+});
 adminApi.post("/products/:id/price", async (c) => {
   const a = await admin(c, "products.edit"), b = await body(c, z.object({ amount_cents: z.number().int().min(10_000).max(100_000_000), approve: z.boolean(), totp: z.string() })), id = c.req.param("id");
   if (b.approve && !a.permissions.has("settings.edit")) throw new Fail(403, "ROLE", "Only the owner can approve a price for sale.");
@@ -78,10 +107,9 @@ adminApi.post("/coupons", async (c) => { const a = await admin(c, "products.edit
 
 adminApi.get("/releases", async (c) => { await admin(c, "releases.edit"); return c.json(await Promise.all((await list(c.env, "SELECT * FROM releases ORDER BY created_at DESC")).map(async (r) => ({ ...r, artifacts: await list(c.env, "SELECT id, kind, filename, size, sha256, signature_status, malware_scan FROM release_artifacts WHERE release_id = ?", r.id) })))); });
 adminApi.post("/releases", async (c) => { const a = await admin(c, "releases.edit"), b = await body(c, z.object({ version: z.string().regex(/^\d+\.\d+\.\d+$/), notes: z.string().max(5000), requirements: z.string().max(1000) })), id = rid("rel"); await c.env.DB.batch([c.env.DB.prepare("INSERT INTO releases (id, version, major, notes, requirements, created_at) VALUES (?,?,?,?,?,?)").bind(id, b.version, Number(b.version.split(".")[0]), b.notes, b.requirements, now()), c.env.DB.prepare("INSERT INTO release_entitlements SELECT ?, id FROM editions").bind(id), audit(c.env, a.id, "release_created", b.version)]); return c.json({ id }); });
-const KINDS: Record<string, [RegExp, string]> = { installer: [/^TillvoraPOS-Setup-v[\d.]+\.exe$/, "application/vnd.microsoft.portable-executable"], package: [/^[\w.-]+\.zip$/, "application/zip"], guide_en: [/^[\w.-]+\.pdf$/, "application/pdf"], guide_si: [/^[\w.-]+\.pdf$/, "application/pdf"], guide_printer: [/^[\w.-]+\.pdf$/, "application/pdf"], guide_backup: [/^[\w.-]+\.pdf$/, "application/pdf"] };
 /** Streams to private storage. The caller states size and SHA-256; both are checked against the bytes that arrived. */
 adminApi.put("/releases/:id/artifacts/:kind", async (c) => {
-  const a = await admin(c, "releases.edit"), id = c.req.param("id"), kind = c.req.param("kind"), rule = KINDS[kind];
+  const a = await admin(c, "releases.edit"), id = c.req.param("id"), kind = c.req.param("kind"), rule = FILES[kind];
   const name = c.req.query("filename") ?? "", want = c.req.query("sha256") ?? "", size = Number(c.req.header("Content-Length") ?? 0);
   if (!rule || !rule[0].test(name) || !/^[0-9a-f]{64}$/.test(want) || !size || size > 95_000_000 || !c.req.raw.body) throw new Fail(400, "INVALID", "Check the file name, checksum and size. Files over 95 MB are uploaded with the release script.");
   const rel = await c.env.DB.prepare("SELECT version FROM releases WHERE id = ? AND state = 'draft'").bind(id).first<Row>();
@@ -106,7 +134,7 @@ adminApi.post("/releases/:id/state", async (c) => {
     if (!b.malware_scan) throw new Fail(400, "SCAN", "Record the malware scan result.");
     s.push(c.env.DB.prepare("UPDATE release_artifacts SET malware_scan = ?1, signature_status = CASE WHEN kind = 'installer' THEN ?2 ELSE signature_status END WHERE release_id = ?3").bind(b.malware_scan, b.signed ? "signed" : "unsigned", id));
   }
-  if (b.state === "published" && !(await c.env.DB.prepare("SELECT 1 FROM release_artifacts WHERE release_id = ? AND kind = 'installer' AND signature_status = 'signed' AND malware_scan IS NOT NULL").bind(id).first())) throw new Fail(409, "UNSIGNED", "Publishing needs a signed and scanned installer.");
+  if (b.state === "published" && !(await c.env.DB.prepare("SELECT 1 FROM release_artifacts WHERE release_id = ? AND kind = 'installer' AND (signature_status = 'signed' OR ?2 = '1') AND malware_scan IS NOT NULL").bind(id, await setting(c.env, "allow_unsigned_installer")).first())) throw new Fail(409, "UNSIGNED", "Publishing needs a scanned installer that is signed. The owner can allow an unsigned one in Settings.");
   s.push(c.env.DB.prepare("UPDATE releases SET state = ?1, released_at = COALESCE(released_at, ?2) WHERE id = ?3 AND state = ?4").bind(b.state, b.state === "published" ? now() : null, id, from), audit(c.env, a.id, `release_${b.state}`, id, { reason: b.reason }));
   await c.env.DB.batch(s); return c.json({ ok: true });
 });
@@ -115,11 +143,11 @@ adminApi.post("/tickets/:id/close", async (c) => { const a = await admin(c, "tic
 adminApi.get("/email", async (c) => { await admin(c, "orders.act"); return c.json(await list(c.env, "SELECT id, to_email, template, state, attempts, last_error, created_at FROM email_outbox ORDER BY created_at DESC LIMIT 200")); });
 adminApi.post("/email/:id/retry", async (c) => { const a = await admin(c, "orders.act"); await c.env.DB.batch([c.env.DB.prepare("UPDATE email_outbox SET state = 'queued', attempts = 0, next_at = ? WHERE id = ? AND state = 'dead'").bind(now(), c.req.param("id")), audit(c.env, a.id, "email_retry", c.req.param("id"))]); return c.json({ ok: true }); });
 adminApi.get("/audit", async (c) => { await admin(c, "audit.view"); return c.json(await list(c.env, "SELECT * FROM audit_logs ORDER BY id DESC LIMIT 300")); });
-adminApi.get("/settings", async (c) => { await admin(c, "settings.edit"); return c.json({ settings: await list(c.env, "SELECT key, value FROM application_settings WHERE key NOT LIKE 'fixture:%'"), policies: await list(c.env, "SELECT * FROM policy_versions"), blockers: await saleBlockers(c.env), configured: { payments: c.env.PAYMENTS_MODE, payment_key: !!c.env.PAYMENTS_LK_SECRET_KEY, webhook_secret: !!c.env.PAYMENTS_LK_WEBHOOK_SECRET, licence_key: !!c.env.LICENSE_SIGNING_PRIVATE_KEY, email: !!(c.env.EMAIL_PROVIDER_API_KEY || c.env.RESEND_API_KEY) && !!c.env.EMAIL_FROM } }); });
+adminApi.get("/settings", async (c) => { await admin(c, "settings.edit"); return c.json({ settings: await list(c.env, "SELECT key, value FROM application_settings WHERE key NOT LIKE 'fixture:%'"), policies: await list(c.env, "SELECT id, kind, version, approved_at FROM policy_versions"), blockers: await saleBlockers(c.env), payments_mode: c.env.PAYMENTS_MODE, webhooks: { test: `${c.env.APP_URL}/api/webhooks/payments-lk`, live: `${c.env.APP_URL}/api/webhooks/payments-lk/live` }, configured: { ...Object.fromEntries((["test", "live"] as const).flatMap((m) => { const k = creds(c.env, m), n = m === "test" ? "Sandbox" : "Live"; return [[`${n} payment key`, !!k.payKey && k.payKey.startsWith(`sk_${m}_`)], [`${n} webhook secret`, !!k.hooks[0]], [`${n} licence key`, !!(k.seed && k.keyId && k.pub)]]; })), "File storage": !!c.env.RELEASES, Email: !!(c.env.EMAIL_PROVIDER_API_KEY || c.env.RESEND_API_KEY) && !!c.env.EMAIL_FROM } }); });
 adminApi.post("/settings", async (c) => {
-  const a = await admin(c, "settings.edit"), b = await body(c, z.object({ sales_enabled: z.enum(["0", "1"]).optional(), tax_bps: z.string().regex(/^\d{1,4}$/).optional(), download_ttl_seconds: z.string().regex(/^(3\d\d|[4-8]\d\d|900)$/).optional(), approve_policy: z.string().optional(), totp: z.string() }));
+  const a = await admin(c, "settings.edit"), b = await body(c, z.object({ sales_enabled: z.enum(["0", "1"]).optional(), tax_bps: z.string().regex(/^\d{1,4}$/).optional(), download_ttl_seconds: z.string().regex(/^(3\d\d|[4-8]\d\d|900)$/).optional(), allow_unsigned_installer: z.enum(["0", "1"]).optional(), approve_policy: z.string().optional(), totp: z.string() }));
   await stepUp(c, a, b.totp); log("settings_changed");
-  const s = (["sales_enabled", "tax_bps", "download_ttl_seconds"] as const).filter((k) => b[k] !== undefined).map((k) => c.env.DB.prepare("INSERT INTO application_settings VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value = ?2").bind(k, b[k]!));
-  if (b.approve_policy) s.push(c.env.DB.prepare("UPDATE policy_versions SET approved_at = ? WHERE id = ?").bind(now(), b.approve_policy));
+  const s = (["sales_enabled", "tax_bps", "download_ttl_seconds", "allow_unsigned_installer"] as const).filter((k) => b[k] !== undefined).map((k) => c.env.DB.prepare("INSERT INTO application_settings VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value = ?2").bind(k, b[k]!));
+  if (b.approve_policy) s.push(c.env.DB.prepare("UPDATE policy_versions SET approved_at = ? WHERE id = ? AND approved_at IS NULL AND body_en <> ''").bind(now(), b.approve_policy));
   await c.env.DB.batch([...s, audit(c.env, a.id, "settings_changed", "settings", { data: { ...b, totp: undefined } })]); return c.json({ ok: true });
 });

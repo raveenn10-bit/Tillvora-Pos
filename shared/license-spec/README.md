@@ -25,3 +25,9 @@ The customer asks, an administrator approves with a fresh authenticator code, th
 
 ## Changing keys
 Build the next desktop version with both public keys (`old:…,new:…`), then switch the website to the new private key. Remove the old public key only when no licence signed by it is still needed.
+
+## Sandbox and live
+Two key pairs exist: `sandbox-2026-a` and `live-2026-a`. The website picks the key from the order: paid in the sandbox, signed with the sandbox key. The program for sale contains only the live public key, so it refuses sandbox licences. The private keys were made inside Cloudflare Secrets and no copy exists elsewhere. If one is lost, make a new pair and ship a version that trusts both public keys; activated computers are not affected.
+
+## What cannot be revoked
+A licence on a computer without internet cannot be withdrawn. After a refund or misuse, the website stops new activations, downloads and computer changes for that licence. The activated computer keeps working until its program or licence file is removed by hand.

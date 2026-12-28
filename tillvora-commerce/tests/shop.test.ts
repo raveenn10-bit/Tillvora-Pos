@@ -18,8 +18,9 @@ let gw: Map<string, Any>, keys: Map<string, string>, mails: Any[], gwMode: "ok" 
 beforeEach(async () => {
   const t = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf%' AND name NOT LIKE 'sqlite%'").all<{ name: string }>();
   if (!t.results.length) await applyD1Migrations(env.DB, env.MIGRATIONS);
-  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "licenses", "entitlements", "receipts", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
+  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
   env.PAYMENTS_MODE = "test";
+  await env.DB.batch(["UPDATE prices SET owner_approved_at = NULL", "UPDATE application_settings SET value = '0' WHERE key = 'allow_unsigned_installer'", "DELETE FROM edition_features WHERE edition_id = 'lite'", "DELETE FROM prices WHERE edition_id = 'lite'", "DELETE FROM editions WHERE id = 'lite'"].map((x) => env.DB.prepare(x)));
   await env.DB.prepare("INSERT INTO application_settings VALUES ('sales_enabled','1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
   await publish();
   gw = new Map(); keys = new Map(); mails = []; gwMode = "ok"; mailDown = false;
@@ -27,14 +28,14 @@ beforeEach(async () => {
     if (u.startsWith("https://api.resend.com")) { if (mailDown) return new Response("", { status: 500 }); mails.push({ ...JSON.parse(String(i.body)), key: new Headers(i.headers).get("Idempotency-Key") }); return Response.json({ id: "m1" }); }
     if (!u.startsWith("https://api.payments.lk/v1/checkouts")) throw new Error(`unexpected request to ${u}`);
     const h = new Headers(i.headers);
-    expect(h.get("Authorization")).toBe("Bearer sk_test_vitest");
+    const live = h.get("Authorization") === "Bearer sk_live_vitest"; if (!live) expect(h.get("Authorization")).toBe("Bearer sk_test_vitest"); const md = live ? "live" : "test";
     if (gwMode === "500") return Response.json({ code: "INTERNAL" }, { status: 500 });
     if (gwMode === "declined") return Response.json({ code: "VALIDATION_FAILED" }, { status: 400 });
     if (i.method === "POST") {
       const k = h.get("Idempotency-Key")!, b = JSON.parse(String(i.body));
       expect(k).toMatch(/^[\w:.-]{8,255}$/); expect(b.lineItems).toBeUndefined();
       let id = keys.get(k);
-      if (!id) { id = `chk_${++n}`; keys.set(k, id); gw.set(id, { object: "checkout", id, mode: "test", status: "open", url: `https://pay.payments.lk/${id}`, expiresAt: new Date(Date.now() + 18e5).toISOString(), payment: { id: `pay_${n}`, mode: "test", status: "requires_payment_method", amountCents: b.amountCents - (gwMode === "mismatch" ? 1 : 0), currency: b.currency, reference: b.reference, checkoutId: id } }); }
+      if (!id) { id = `chk_${++n}`; keys.set(k, id); gw.set(id, { object: "checkout", id, mode: md, status: "open", url: `https://pay.payments.lk/${id}`, expiresAt: new Date(Date.now() + 18e5).toISOString(), payment: { id: `pay_${n}`, mode: md, status: "requires_payment_method", amountCents: b.amountCents - (gwMode === "mismatch" ? 1 : 0), currency: b.currency, reference: b.reference, checkoutId: id } }); }
       if (gwMode === "timeout") throw new Error("timeout");
       return Response.json({ checkout: gw.get(id) }, { status: 201 });
     }
@@ -45,7 +46,7 @@ beforeEach(async () => {
 async function publish(version = "1.1.0", state = "published") {
   const bytes = new TextEncoder().encode("MZ test bytes, not an installer"), sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
   await env.RELEASES!.put(`k/${version}`, bytes);
-  await env.DB.batch([env.DB.prepare("INSERT INTO releases (id, version, major, state, released_at, created_at) VALUES (?,?,1,?,1,1)").bind(`rel_${version}`, version, state), env.DB.prepare("INSERT INTO release_artifacts VALUES (?,?,'installer','TillvoraPOS-Setup-v1.1.0.exe',?,'application/octet-stream',?,?,'signed','clean')").bind(`art_${version}`, `rel_${version}`, `k/${version}`, bytes.length, sha), env.DB.prepare("INSERT INTO release_entitlements SELECT ?, id FROM editions").bind(`rel_${version}`)]);
+  await env.DB.batch([env.DB.prepare("INSERT INTO releases (id, version, channel, major, state, released_at, created_at) VALUES (?,?,'sandbox',1,?,1,1)").bind(`rel_${version}`, version, state), env.DB.prepare("INSERT INTO release_artifacts VALUES (?,?,'installer','TillvoraPOS-Setup-v1.1.0.exe',?,'application/octet-stream',?,?,'signed','clean')").bind(`art_${version}`, `rel_${version}`, `k/${version}`, bytes.length, sha), env.DB.prepare("INSERT INTO release_entitlements SELECT ?, id FROM editions").bind(`rel_${version}`)]);
 }
 
 class Browser {
@@ -295,7 +296,7 @@ describe("admin", () => {
   });
   it("releases: checksum, file type, signing and immutability are enforced", async () => {
     const { a, code } = await adminLogin("owner"), rel = (await a.json("POST", "/api/admin/releases", { version: "1.2.0", notes: "x", requirements: "y" })).body.id;
-    const put = async (bytes: Uint8Array, sha?: string, name = "TillvoraPOS-Setup-v1.2.0.exe") => { const h = sha ?? [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Any))].map((b) => b.toString(16).padStart(2, "0")).join(""); return (await a.req("PUT", `/api/admin/releases/${rel}/artifacts/installer?filename=${encodeURIComponent(name)}&sha256=${h}`, new TextDecoder("latin1").decode(bytes), { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length) })).status; };
+    const put = async (bytes: Uint8Array, sha?: string, name = "TILLVORA-POS-Setup-1.2.0.exe") => { const h = sha ?? [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Any))].map((b) => b.toString(16).padStart(2, "0")).join(""); return (await a.req("PUT", `/api/admin/releases/${rel}/artifacts/installer?filename=${encodeURIComponent(name)}&sha256=${h}`, new TextDecoder("latin1").decode(bytes), { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.length) })).status; };
     const exe = new TextEncoder().encode("MZ new build"); expect(await put(exe, "0".repeat(64))).toBe(400); expect(await put(new TextEncoder().encode("<script>"))).toBe(400); expect(await put(exe, undefined, "../x.exe")).toBe(400); expect(await put(exe)).toBe(200);
     const go = async (state: string, o: object = {}) => (await a.json("POST", `/api/admin/releases/${rel}/state`, { state, reason: "release", totp: await code(), ...o })).status;
     expect(await go("published")).toBe(409); expect(await go("verified")).toBe(400); expect(await go("verified", { malware_scan: "clean", signed: false })).toBe(200); expect(await go("published")).toBe(409);
@@ -304,6 +305,86 @@ describe("admin", () => {
     await expect(env.DB.prepare("DELETE FROM audit_logs").run()).rejects.toThrow(); await expect(env.DB.prepare("UPDATE audit_logs SET actor = 'x'").run()).rejects.toThrow();
   });
   it("search text is data, not SQL", async () => { const { a } = await adminLogin("support"); const r = await a.json("GET", `/api/admin/orders?q=${encodeURIComponent("' OR 1=1; DROP TABLE orders;--")}`); expect([r.status, r.body]).toEqual([200, []]); expect(await one("orders")).toBe(0); });
+});
+
+describe("live and sandbox stay apart", () => {
+  const L = "whsec_vitest_live_secret_value", E = env as Any;
+  const live = async () => {
+    const k = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair, j = (await crypto.subtle.exportKey("jwk", k.privateKey)) as Any;
+    Object.assign(E, { PAYMENTS_MODE: "live", PAYMENTS_LK_LIVE_SECRET_KEY: "sk_live_vitest", PAYMENTS_LK_LIVE_WEBHOOK_SECRET: L, LICENSE_LIVE_KEY_ID: "live-t", LICENSE_LIVE_PUBLIC_KEY: j.x, LICENSE_LIVE_SIGNING_PRIVATE_KEY: j.d });
+    await env.DB.prepare("INSERT INTO releases (id, version, channel, major, state, released_at, created_at) VALUES ('rel_live','1.1.0','stable',1,'published',1,1)").run();
+    await env.DB.prepare("INSERT INTO release_artifacts VALUES ('art_live','rel_live','installer','TILLVORA-POS-Setup.exe','k/live','application/octet-stream',5,'x','unsigned','clean')").run();
+  };
+  const post = async (path: string, ev: object, secret: string) => { const raw = JSON.stringify(ev); return (await new Browser().req("POST", path, raw, { Origin: "", "Payments-Signature": await sign(raw, secret, Math.floor(Date.now() / 1000)) })).status; };
+  const T = "/api/webhooks/payments-lk", V = T + "/live";
+  it("live sales need every approval; then a live order gets a live licence that the sandbox key cannot make", async () => {
+    await live(); const closed = async () => (await new Browser().json("POST", "/api/checkout", order())).status;
+    expect(await closed()).toBe(503); await env.DB.prepare("UPDATE prices SET owner_approved_at = 1").run(); expect(await closed()).toBe(503);
+    await env.DB.prepare("UPDATE policy_versions SET approved_at = 1 WHERE approved_at IS NULL").run(); expect(await closed()).toBe(503); // still unsigned
+    await env.DB.prepare("UPDATE application_settings SET value = '1' WHERE key = 'allow_unsigned_installer'").run();
+    const b = new Browser(), ord = await buy(b), ev = { ...paidEvent(ord), mode: "live" };
+    expect(await post(T, ev, SECRET)).toBe(400); expect(await post(V, ev, SECRET)).toBe(400); expect(await post(V, { ...ev, mode: "test" }, L)).toBe(400);
+    expect((await state(ord)).payment_state).toBe("pending"); expect(await post(V, ev, L)).toBe(200);
+    const s = await licences(b, ord); expect(s.files.map((f: Any) => f.id)).toEqual(["art_live"]); expect(s.licenses[0].environment).toBe("live");
+    const r = await b.json("POST", "/api/activation/request", { license_id: s.licenses[0].license_id, request: await (await device()).make() });
+    expect(r.body.key_id).toBe("live-t"); expect(await openLicense(r.body, "live-t", E.LICENSE_LIVE_PUBLIC_KEY)).toMatchObject({ environment: "live" }); expect(await openLicense(r.body, env.LICENSE_KEY_ID, env.LICENSE_PUBLIC_KEY)).toBeNull();
+  });
+  it("a sandbox order stays a sandbox order after live is switched on", async () => {
+    E.PAYMENTS_MODE = "test"; const b = new Browser(), ord = await buy(b); await live();
+    expect((await hook(paidEvent(ord))).status).toBe(200); const s = await licences(b, ord);
+    expect([s.test, s.licenses[0].environment, s.files[0].id]).toEqual([true, "test", "art_1.1.0"]);
+    const r = await b.json("POST", "/api/activation/request", { license_id: s.licenses[0].license_id, request: await (await device()).make() }); expect(r.body.key_id).toBe(env.LICENSE_KEY_ID);
+    expect((await b.json("POST", "/api/download-grants", { entitlement_id: s.licenses[0].entitlement_id, artifact_id: "art_live" })).status).toBe(404);
+  });
+});
+describe("packages, promotions and policies", () => {
+  const pack = { id: "lite", name: "Lite", summary: "Small shop", summary_si: "කුඩා කඩ", highlights_en: "Billing", highlights_si: "බිල්පත්", max_devices: 2, support_months: 3, update_months: 12, visible: true, sort: 3, amount_cents: 900_000 };
+  it("a new package is hidden until switched on, and its limits reach the licence", async () => {
+    const o = await adminLogin("owner"), cat = async () => (await new Browser().json("GET", "/api/catalog")).body.editions.map((e: Any) => e.id);
+    expect((await o.a.json("POST", "/api/admin/editions", { ...pack, totp: "000000" })).status).toBe(403);
+    expect((await o.a.json("POST", "/api/admin/editions", { ...pack, totp: await o.code() })).status).toBe(200); expect(await cat()).not.toContain("lite");
+    expect((await o.a.json("POST", "/api/admin/editions", { ...pack, amount_cents: undefined, totp: await o.code() })).status).toBe(200); expect(await cat()).toContain("lite");
+    const b = new Browser(), ord = await buy(b, { edition: "lite" }); await hook(paidEvent(ord)); const l = (await licences(b, ord)).licenses[0], t = Date.now() / 1000;
+    expect(l.max_devices).toBe(2); expect((l.updates_until - t) / 86400).toBeGreaterThan(363); expect((l.support_until - t) / 86400).toBeLessThan(93);
+    await env.DB.prepare("INSERT INTO releases (id, version, channel, major, state, released_at, created_at) VALUES ('rel_later','1.9.0','sandbox',1,'published',?,1)").bind(l.updates_until + 10).run();
+    await env.DB.prepare("INSERT INTO release_artifacts VALUES ('art_later','rel_later','installer','TILLVORA-POS-Setup.exe','k/later','application/octet-stream',5,'x','unsigned','clean')").run(); await env.DB.prepare("INSERT INTO release_entitlements VALUES ('rel_later','lite')").run();
+    expect((await licences(b, ord)).files[0].id).toBe("art_1.1.0"); expect((await b.json("POST", "/api/download-grants", { entitlement_id: l.entitlement_id, artifact_id: "art_later" })).status).toBe(404);
+  });
+  it("a promotion changes the price charged, only in its dates and never upwards", async () => {
+    const o = await adminLogin("owner"), t = Math.floor(Date.now() / 1000), go = async (amount_cents: number, starts_at: number, ends_at: number) => (await o.a.json("POST", "/api/admin/promotions", { edition: "professional", amount_cents, starts_at, ends_at, totp: await o.code() })).status, q = async () => (await new Browser().json("POST", "/api/quote", { edition: "professional", quantity: 1 })).body.total;
+    expect(await go(3_000_000, t, t + 99)).toBe(400); expect(await go(2_000_000, t - 99, t - 9)).toBe(400); expect(await go(1_900_000, t + 9999, t + 99999)).toBe(200); expect(await q()).toBe(2_500_000);
+    expect(await go(2_000_000, t - 1, t + 9999)).toBe(200); expect(await q()).toBe(2_000_000); await buy(new Browser()); expect([...gw.values()][0].payment.amountCents).toBe(2_000_000);
+    const id = await env.DB.prepare("SELECT id FROM promotions WHERE amount_cents = 2000000").first("id"); await o.a.json("POST", `/api/admin/promotions/${id}/end`, {}); expect(await q()).toBe(2_500_000);
+    expect((await (await adminLogin("support")).a.json("POST", "/api/admin/promotions", {})).status).toBe(403);
+  });
+  it("policies: nine drafts in two languages, approved text is frozen, the buyer's version is recorded", async () => {
+    const kinds = ["terms", "privacy", "refund", "license", "delivery", "support", "updates", "activation", "backup"], pub = async (k: string) => (await new Browser().json("GET", `/api/policies/${k}`)).body;
+    for (const k of kinds) { const p = await pub(k); expect(p.body_en.length, k).toBeGreaterThan(300); expect(p.body_si, k).toMatch(/[\u0D80-\u0DFF]{3}/); }
+    const o = await adminLogin("owner"), id = await env.DB.prepare("SELECT id FROM policy_versions WHERE kind = 'support' ORDER BY approved_at IS NULL DESC LIMIT 1").first<string>("id");
+    await env.DB.prepare("DELETE FROM policy_versions WHERE kind = 'support'").run();
+    const text = { kind: "support", body_en: "Support text number one, long enough.", body_si: "සහාය පිළිබඳ පළමු පාඨය මෙහි ඇත." };
+    expect((await o.a.json("POST", "/api/admin/policies", text)).status).toBe(200); const v1 = await env.DB.prepare("SELECT id FROM policy_versions WHERE kind = 'support'").first<string>("id");
+    await o.a.json("POST", "/api/admin/settings", { approve_policy: v1, totp: await o.code() }); expect((await pub("support")).approved_at).toBeTruthy(); expect(id).toBeTruthy();
+    await o.a.json("POST", "/api/admin/policies", { ...text, body_en: "Support text number two, long enough." }); expect((await pub("support")).body_en).toContain("number one");
+    await expect(env.DB.prepare("UPDATE policy_versions SET body_en = 'x' WHERE id = ?").bind(v1).run()).rejects.toThrow();
+    const ord = await buy(new Browser()), acc = (await env.DB.prepare("SELECT policy_id, accepted_at FROM policy_acceptances WHERE order_id = ?").bind(ord).all<Any>()).results; expect(acc).toHaveLength(9); expect(acc.map((x) => x.policy_id)).toContain(v1); expect(acc[0].accepted_at).toBeGreaterThan(1e9);
+  });
+});
+describe("release build upload", () => {
+  const enc = (o: object) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  it("accepts only the signed release workflow, stores the exact bytes, and leaves the build for sale to the owner", async () => {
+    const k = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair, jwk = (await crypto.subtle.exportKey("jwk", k.publicKey)) as Any;
+    vi.stubGlobal("fetch", async () => Response.json({ keys: [{ ...jwk, kid: "k1" }] }));
+    const t = Math.floor(Date.now() / 1000), repo = "raveenn10-bit/Tillvora-Pos", good = { iss: "https://token.actions.githubusercontent.com", aud: env.APP_URL, exp: t + 300, nbf: t - 5, repository: repo, ref: "refs/heads/main", workflow_ref: `${repo}/.github/workflows/release.yml@refs/heads/main` };
+    const tok = async (o: object = {}, alg = "RS256") => { const h = `${enc({ alg, kid: "k1" })}.${enc({ ...good, ...o })}`; return `Bearer ${h}.${b64u(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", k.privateKey, new TextEncoder().encode(h)))}`; };
+    const call = async (m: string, p: string, b: unknown, auth: string) => new Browser().req(m, `/api/ci/${p}`, b, { Origin: "", Authorization: auth }), rel = { version: "1.1.0", channel: "stable", notes: "", requirements: "" };
+    for (const a of ["", await tok({ repository: "evil/x" }), await tok({ aud: "x" }), await tok({ exp: t - 1 }), await tok({ ref: "refs/heads/dev" }), await tok({ workflow_ref: `${repo}/.github/workflows/verify.yml@refs/heads/main` }), await tok({}, "none"), (await tok()).slice(0, -6) + "AAAAAA"]) expect((await call("POST", "release", rel, a)).status).toBe(401);
+    const a = await tok(), id = ((await (await call("POST", "release", rel, a)).json()) as Any).id, data = "MZ" + "x".repeat(5000), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    const f = { release: id, kind: "installer", filename: "TILLVORA-POS-Setup.exe" }, send = async (d: string) => { const u = (await (await call("POST", "upload", f, a)).json()) as Any, part = await (await call("PUT", `part?key=${encodeURIComponent(u.key)}&upload=${encodeURIComponent(u.upload)}&n=1`, d, a)).json(); return { ...f, ...u, parts: [part], size: data.length, sha256, signed: false, scan: "none found" }; };
+    expect((await call("POST", "complete", await send("<html>"), a)).status).toBe(400);
+    const c = await send(data); expect((await call("POST", "complete", c, a)).status).toBe(200); expect(await (await call("GET", `file?key=${encodeURIComponent(c.key)}`, undefined, a)).text()).toBe(data);
+    expect(await (await call("POST", "done", { release: id }, a)).json()).toEqual({ state: "verified" }); expect((await new Browser().req("GET", `/api/ci/file?key=${encodeURIComponent(c.key)}`)).status).toBe(401);
+  });
 });
 
 describe("email", () => {

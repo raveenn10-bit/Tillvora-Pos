@@ -14,3 +14,6 @@ PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS=
 # Needed only to send real email (Resend)
 EMAIL_PROVIDER_API_KEY=
 EMAIL_FROM=
+# Real sales. Secrets only, never in a file:
+#   npx wrangler secret put PAYMENTS_LK_LIVE_SECRET_KEY
+#   npx wrangler secret put PAYMENTS_LK_LIVE_WEBHOOK_SECRET

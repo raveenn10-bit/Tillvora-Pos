@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { ci } from "./ci";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { CheckoutInput, email, GatewayEvent } from "../../../packages/contracts";
@@ -6,7 +7,7 @@ import { verifySignature } from "../../../packages/payments";
 import { esc } from "../../../packages/email";
 import { adminApi } from "./admin";
 import { type App, customer, enrollAdmin, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
-import { audit, type Env, Fail, isLocal, limit, log, mode, money, now, PROVIDER, rid, setting, sha, store, token } from "./env";
+import { audit, channel, creds, type Env, Fail, isLocal, limit, log, type Mode, mode, money, now, PROVIDER, rid, setting, sha, store, token } from "./env";
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
 import { activate, makeCode, redeem } from "./licensing";
@@ -29,17 +30,17 @@ app.use("*", async (c, next) => {
 });
 
 /** Payments.lk events. Reads the exact bytes first; nothing is parsed until the signature holds. */
-app.post("/api/webhooks/payments-lk", async (c) => {
+const webhook = (m: Mode) => async (c: Context<App>) => {
   if (!(c.req.header("Content-Type") ?? "").toLowerCase().startsWith("application/json")) throw new Fail(415, "TYPE", "JSON only.");
   if (Number(c.req.header("Content-Length") ?? 0) > 100_000) throw new Fail(413, "SIZE", "Too large.");
   const raw = new Uint8Array(await c.req.arrayBuffer());
   if (raw.length > 100_000) throw new Fail(413, "SIZE", "Too large.");
-  const e = c.env, fixture = e.PAYMENTS_MODE === "fixture" && isLocal(e);
-  const secrets = fixture ? [FIXTURE_SECRET] : [e.PAYMENTS_LK_WEBHOOK_SECRET ?? "", e.PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS ?? ""];
-  if (e.PAYMENTS_MODE === "off" || !(await verifySignature(raw, c.req.header("Payments-Signature") ?? null, secrets))) { log("webhook_refused"); throw new Fail(400, "SIGNATURE", "Invalid signature."); }
+  const e = c.env, fixture = m === "test" && e.PAYMENTS_MODE === "fixture" && isLocal(e);
+  const secrets = fixture ? [FIXTURE_SECRET] : creds(e, m).hooks.map((x) => x ?? "");
+  if (!(await verifySignature(raw, c.req.header("Payments-Signature") ?? null, secrets))) { log("webhook_refused", { mode: m }); throw new Fail(400, "SIGNATURE", "Invalid signature."); }
   let ev: z.infer<typeof GatewayEvent>;
   try { ev = GatewayEvent.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))); } catch { throw new Fail(400, "PAYLOAD", "Unexpected event."); }
-  if (ev.mode !== mode(e)) throw new Fail(400, "MODE", "Wrong environment.");
+  if (ev.mode !== m) throw new Fail(400, "MODE", "Wrong environment.");
   const hash = await sha(raw);
   // Only the fields used here are kept; the customer's name, email and card details in the event are not stored
   const d = ev.data as Row, facts = { id: d.id, mode: d.mode, status: d.status, amountCents: d.amountCents, currency: d.currency, reference: d.reference ?? null, checkoutId: d.checkoutId ?? null, paymentId: d.paymentId };
@@ -54,11 +55,13 @@ app.post("/api/webhooks/payments-lk", async (c) => {
   log("webhook", { type: ev.type, state: r.state, note: r.note });
   c.executionCtx.waitUntil(sendMail(e));
   return c.json({ received: true });
-});
+};
+app.post("/api/webhooks/payments-lk", webhook("test"));
+app.post("/api/webhooks/payments-lk/live", webhook("live"));
 
 /** Every other write must come from this site's own pages, except the desktop program's activation call. */
 app.use("/api/*", async (c, next) => {
-  if (!["GET", "HEAD"].includes(c.req.method) && !["/api/webhooks/payments-lk", "/api/activation/complete"].includes(c.req.path)) {
+  if (!["GET", "HEAD"].includes(c.req.method) && !["/api/webhooks/payments-lk", "/api/webhooks/payments-lk/live", "/api/activation/complete"].includes(c.req.path) && !c.req.path.startsWith("/api/ci/")) {
     if (c.req.header("Origin") !== c.env.APP_URL) throw new Fail(403, "ORIGIN", "This request did not come from the TILLVORA website.");
     if (!c.req.path.includes("/artifacts/") && !(c.req.header("Content-Type") ?? "").startsWith("application/json")) throw new Fail(415, "TYPE", "JSON only.");
   }
@@ -73,7 +76,7 @@ const input = async <T extends z.ZodType>(c: { req: { json: () => Promise<unknow
 app.get("/api/catalog", async (c) => { c.header("Cache-Control", "public, max-age=60"); return c.json(await catalog(c.env)); });
 app.get("/api/releases/public", async (c) => {
   c.header("Cache-Control", "public, max-age=60");
-  const r = await c.env.DB.prepare("SELECT r.version, r.notes, r.requirements, r.released_at, r.is_sample, a.size, a.sha256, a.signature_status FROM releases r JOIN release_artifacts a ON a.release_id = r.id AND a.kind = 'installer' WHERE r.state = 'published' ORDER BY r.released_at DESC LIMIT 20").all();
+  const r = await c.env.DB.prepare("SELECT r.version, r.notes, r.requirements, r.released_at, r.is_sample, a.size, a.sha256, a.signature_status FROM releases r JOIN release_artifacts a ON a.release_id = r.id AND a.kind = 'installer' WHERE r.state = 'published' AND r.channel = ? ORDER BY r.released_at DESC LIMIT 20").bind(channel(mode(c.env))).all();
   return c.json(r.results);
 });
 app.post("/api/quote", async (c) => { await limit(c.env, `quote:${c.get("ip")}`, 60, 300); return c.json(await quote(c.env, await input(c, CheckoutInput.pick({ edition: true, quantity: true, coupon: true })))); });
@@ -95,12 +98,13 @@ async function ownOrder(c: Parameters<typeof customer>[0], id: string): Promise<
   }
   throw new Fail(404, "NOT_FOUND", "Order not found. Sign in with the email address you used to pay.");
 }
-const ENT = "SELECT n.id AS entitlement_id, l.id AS license_id, n.order_id, n.state, e.name AS edition, l.max_devices, l.environment, l.state AS license_state FROM entitlements n JOIN licenses l ON l.entitlement_id = n.id JOIN editions e ON e.id = n.edition_id";
-async function files(e: Env) { return (await e.DB.prepare("SELECT a.id, a.kind, a.filename, a.size, a.sha256, r.version, r.is_sample FROM release_artifacts a JOIN releases r ON r.id = a.release_id WHERE r.id = (SELECT id FROM releases WHERE state = 'published' ORDER BY released_at DESC LIMIT 1) ORDER BY a.kind = 'installer' DESC, a.kind").all<Row>()).results; }
+const ENT = "SELECT n.id AS entitlement_id, l.id AS license_id, n.order_id, n.state, e.name AS edition, l.max_devices, l.environment, l.updates_until, l.support_until, l.state AS license_state FROM entitlements n JOIN licenses l ON l.entitlement_id = n.id JOIN editions e ON e.id = n.edition_id";
+/** The newest release this licence covers. After the update period ends, the last covered version stays available. */
+async function files(e: Env, env: string, until: number | null) { return (await e.DB.prepare("SELECT a.id, a.kind, a.filename, a.size, a.sha256, r.version, r.is_sample FROM release_artifacts a JOIN releases r ON r.id = a.release_id WHERE r.id = (SELECT id FROM releases WHERE state = 'published' AND channel = ?1 AND released_at <= COALESCE(?2, 9e15) ORDER BY released_at DESC LIMIT 1) ORDER BY a.kind = 'installer' DESC, a.kind").bind(channel(env), until).all<Row>()).results; }
 app.get("/api/orders/:id/status", async (c) => {
   const o = await ownOrder(c, c.req.param("id"));
-  const paid = o.payment_state === "paid";
-  return c.json({ id: o.id, payment_state: o.payment_state, refund_state: o.refund_state, total_cents: o.total_cents, currency: o.currency, item: JSON.parse(o.snapshot_json).name, email: o.email, test: o.environment === "test", ...(paid ? { licenses: (await c.env.DB.prepare(`${ENT} WHERE n.order_id = ?`).bind(o.id).all()).results, files: await files(c.env), receipt: await c.env.DB.prepare("SELECT id FROM receipts WHERE order_id = ?").bind(o.id).first("id") } : {}) });
+  const paid = o.payment_state === "paid", lic = paid ? (await c.env.DB.prepare(`${ENT} WHERE n.order_id = ?`).bind(o.id).all<Row>()).results : [];
+  return c.json({ id: o.id, payment_state: o.payment_state, refund_state: o.refund_state, total_cents: o.total_cents, currency: o.currency, item: JSON.parse(o.snapshot_json).name, email: o.email, test: o.environment === "test", ...(paid ? { licenses: lic, files: await files(c.env, o.environment, lic[0]?.updates_until ?? null), receipt: await c.env.DB.prepare("SELECT id FROM receipts WHERE order_id = ?").bind(o.id).first("id") } : {}) });
 });
 app.post("/api/orders/:id/reconcile", async (c) => { const o = await ownOrder(c, c.req.param("id")); await limit(c.env, `reconcile:${o.id}`, 20, 600); if (o.payment_state !== "paid") await reconcile(c.env, o.id, "return"); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }); });
 app.post("/api/orders/:id/pay", async (c) => { const o = await ownOrder(c, c.req.param("id")); await limit(c.env, `pay:${o.id}`, 6, 900); await reconcile(c.env, o.id, "return"); return c.json(await startAttempt(c.env, o.id)); });
@@ -113,10 +117,14 @@ app.post("/api/admin/auth/enroll", async (c) => { await limit(c.env, `aenroll:${
 app.post("/api/admin/auth/verify", async (c) => { await limit(c.env, `averify:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), totp: z.string() })); await verifyAdmin(c, b.token, b.totp); return c.json({ ok: true }); });
 app.post("/api/admin/auth/logout", async (c) => { await logout(c, "admin"); return c.json({ ok: true }); });
 app.route("/api/admin", adminApi);
+app.route("/api/ci", ci);
+/** The policy in force, or the draft marked as one. Buyers accept exactly the versions shown here. */
+app.get("/api/policies/:kind", async (c) => { const p = await c.env.DB.prepare("SELECT kind, version, approved_at, body_en, body_si FROM policy_versions WHERE kind = ? ORDER BY approved_at IS NULL, approved_at DESC LIMIT 1").bind(c.req.param("kind")).first(); if (!p) throw new Fail(404, "NOT_FOUND", "Not found."); c.header("Cache-Control", "public, max-age=60"); return c.json(p); });
 
 app.get("/api/account", async (c) => {
   const u = await customer(c), all = async (s: string) => (await c.env.DB.prepare(s).bind(u.id).all<Row>()).results;
-  return c.json({ name: u.name, email: u.email, orders: (await all("SELECT o.id, o.created_at, o.total_cents, o.currency, o.payment_state, o.refund_state, o.environment, o.snapshot_json, r.id AS receipt_id, r.number AS receipt_number FROM orders o LEFT JOIN receipts r ON r.order_id = o.id WHERE o.customer_id = ? ORDER BY o.created_at DESC")).map((o) => ({ ...o, snapshot_json: undefined, item: JSON.parse(o.snapshot_json).name })), licenses: await all(`${ENT} WHERE n.customer_id = ? ORDER BY n.created_at DESC`), devices: await all("SELECT a.id, a.license_id, a.device_label, a.app_version, a.issued_at, a.state, (SELECT t.state FROM transfer_requests t WHERE t.activation_id = a.id ORDER BY t.created_at DESC LIMIT 1) AS transfer FROM activations a JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id WHERE n.customer_id = ? AND a.state = 'active'"), files: (await all("SELECT id FROM entitlements WHERE customer_id = ? AND state = 'active' LIMIT 1")).length ? await files(c.env) : [], tickets: await all("SELECT id, subject, state, created_at FROM support_tickets WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20") });
+  const best = (await all(`${ENT} WHERE n.customer_id = ? AND n.state = 'active' ORDER BY l.environment = 'live' DESC, l.updates_until IS NULL DESC, l.updates_until DESC LIMIT 1`))[0];
+  return c.json({ name: u.name, email: u.email, orders: (await all("SELECT o.id, o.created_at, o.total_cents, o.currency, o.payment_state, o.refund_state, o.environment, o.snapshot_json, r.id AS receipt_id, r.number AS receipt_number FROM orders o LEFT JOIN receipts r ON r.order_id = o.id WHERE o.customer_id = ? ORDER BY o.created_at DESC")).map((o) => ({ ...o, snapshot_json: undefined, item: JSON.parse(o.snapshot_json).name })), licenses: await all(`${ENT} WHERE n.customer_id = ? ORDER BY n.created_at DESC`), devices: await all("SELECT a.id, a.license_id, a.device_label, a.app_version, a.issued_at, a.state, (SELECT t.state FROM transfer_requests t WHERE t.activation_id = a.id ORDER BY t.created_at DESC LIMIT 1) AS transfer FROM activations a JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id WHERE n.customer_id = ? AND a.state = 'active'"), files: best ? await files(c.env, best.environment, best.updates_until) : [], files_entitlement: best?.entitlement_id, tickets: await all("SELECT id, subject, state, created_at FROM support_tickets WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20") });
 });
 app.post("/api/account/delete-request", async (c) => { const u = await customer(c); await c.env.DB.batch([c.env.DB.prepare("UPDATE customers SET deletion_requested_at = ? WHERE id = ?").bind(now(), u.id), audit(c.env, u.id, "deletion_requested", u.id)]); return c.json({ ok: true }); });
 
@@ -143,7 +151,7 @@ app.post("/api/download-grants", async (c) => {
   const n = await c.env.DB.prepare("SELECT n.id, n.order_id, n.edition_id FROM entitlements n WHERE n.id = ? AND n.state = 'active'").bind(b.entitlement_id).first<Row>();
   if (!n) throw new Fail(404, "NOT_FOUND", "Download not found.");
   await ownOrder(c, n.order_id); await limit(c.env, `grant:${n.id}`, 30, 3600);
-  const a = await c.env.DB.prepare("SELECT a.id, a.r2_key FROM release_artifacts a JOIN releases r ON r.id = a.release_id JOIN release_entitlements x ON x.release_id = r.id AND x.edition_id = ? JOIN licenses l ON l.entitlement_id = ? WHERE a.id = ? AND r.state = 'published' AND r.major <= l.max_major_version").bind(n.edition_id, n.id, b.artifact_id).first<Row>();
+  const a = await c.env.DB.prepare("SELECT a.id, a.r2_key FROM release_artifacts a JOIN releases r ON r.id = a.release_id JOIN release_entitlements x ON x.release_id = r.id AND x.edition_id = ? JOIN licenses l ON l.entitlement_id = ? AND r.channel = CASE l.environment WHEN 'live' THEN 'stable' ELSE 'sandbox' END AND r.released_at <= COALESCE(l.updates_until, 9e15) WHERE a.id = ? AND r.state = 'published' AND r.major <= l.max_major_version").bind(n.edition_id, n.id, b.artifact_id).first<Row>();
   if (!a) throw new Fail(404, "NOT_FOUND", "That file is not available for this licence.");
   if (!(await store(c.env).head(a.r2_key))) { log("artifact_missing", { artifact: a.id }); throw new Fail(503, "MISSING", "This file is not available right now. We have been told."); }
   const tok = token(), t = now(), ttl = Number(await setting(c.env, "download_ttl_seconds")) || 600;

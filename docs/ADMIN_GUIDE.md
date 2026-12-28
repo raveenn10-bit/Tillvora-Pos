@@ -16,11 +16,16 @@ If someone loses the phone, set their `totp_secret_enc` to an empty text in D1. 
 
 Important actions ask for a new code each time. A code works once, so wait for the next one between two actions. Every action is in **Activity**, which nobody can edit.
 
+## Packages, prices and codes
+**Packages and prices**: edit a package, set its price, run a promotion between two dates, make a discount code. The website follows within a minute. A new package stays hidden until its price is approved and you switch it on. Old orders keep their terms.
+
+## Policies
+**Policies** holds nine texts in English and Sinhala. Fill in the part "To be decided by the owner", remove that heading, and approve. An approved text cannot change; editing it starts a new version. Each order records which versions the buyer accepted, and when.
+
 ## Publish a version
-1. Build and **sign** the installer. Scan it.
-2. **Releases**, **New release**, upload the installer and the guides. The checksum is compared on arrival. A file over 95 MB (the installer with WebView2 inside) goes up from a computer signed in to Cloudflare: `npm run release:upload -- 1.1.0 installer path/to/TillvoraPOS-Setup-v1.1.0.exe`. Files over 300 MB are refused.
-3. **Mark checked**: say whether it is signed and the scan result.
-4. **Publish**. Published files cannot be changed. To fix one, publish a new version and withdraw the old.
+1. Change `version` in `release/RELEASE.json`, `tillvora-pos/package.json`, `tauri.conf.json` and both `Cargo.toml` files, and push. GitHub builds, tests and scans the installer on Windows and stores it.
+2. The **sandbox** build is published for test purchases. The build **for sale** appears as "verified" in **Releases**.
+3. Press **Publish** when you are ready. An unsigned installer is refused unless you allow it in **Settings**. Published files cannot be changed.
 
 ## Computer changes
 **Licences** lists the requests. Approving frees the slot. It cannot switch the old computer off, so read the reason before you approve.

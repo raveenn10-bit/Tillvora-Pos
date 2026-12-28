@@ -14,7 +14,7 @@ export const ROUTES: Route[] = [
   ...BUSINESSES.map((b) => ({ path: `/business/${b.slug}`, title: `${b.en} POS software for Windows`, titleSi: `${b.si} සඳහා POS මෘදුකාංගය`, desc: `${b.lead} ${b.points[0]}.`, descSi: b.leadSi, si: true, index: true })),
   { path: "/download", title: "Download", desc: "The current version and its checksum.", index: true }, { path: "/requirements", title: "What you need", desc: "Computer, printer and scanner requirements.", index: true }, { path: "/changelog", title: "Versions", desc: "What changed in each version.", index: true },
   { path: "/support", title: "Support", desc: "Send us a question.", index: true }, { path: "/contact", title: "Contact", desc: "How to reach the publisher.", index: true },
-  ...Object.entries(LEGAL).map(([k, v]) => ({ path: `/${k}`, title: v.t, desc: v.t, index: true })),
+  ...Object.entries(LEGAL).map(([k, v]) => ({ path: `/${k}`, title: v.t[0], titleSi: v.t[1], desc: `${v.t[0]} for TILLVORA POS`, descSi: v.t[1], si: true, index: true })),
   { path: "/checkout", title: "Checkout", desc: "" }, { path: "/orders/return", title: "Your order", desc: "" }, { path: "/account", title: "Your account", desc: "" }, { path: "/admin", title: "Admin", desc: "" }, { path: "/404", title: "Page not found", desc: "" },
 ];
 const NavCtx = React.createContext<{ lang: Lang; path: string }>({ lang: "en", path: "/" });
@@ -41,7 +41,7 @@ const Footer: React.FC = () => {
   return <footer className="foot"><div className="wrap foot-in"><div><b className="brand"><img src="/logo.svg" alt="" width="28" height="28" />TILLVORA POS</b><p>One System. Every Business.</p></div>
     <div><h2>{L(lang, "Shops", "කඩ වර්ග")}</h2>{BUSINESSES.slice(0, 6).map((b) => <A key={b.slug} to={`/business/${b.slug}`}>{L(lang, b.en, b.si)}</A>)}</div>
     <div><h2>{L(lang, "Product", "නිෂ්පාදනය")}</h2><a href="/download">{L(lang, "Download", "බාගත කරන්න")}</a><a href="/requirements">{L(lang, "What you need", "අවශ්‍යතා")}</a><a href="/changelog">{L(lang, "Versions", "සංස්කරණ")}</a><a href="/contact">{L(lang, "Contact", "සම්බන්ධ වන්න")}</a></div>
-    <div><h2>{L(lang, "Terms", "කොන්දේසි")}</h2>{Object.entries(LEGAL).map(([k, v]) => <a key={k} href={`/${k}`}>{v.t}</a>)}</div></div></footer>;
+    <div><h2>{L(lang, "Terms", "කොන්දේසි")}</h2>{Object.entries(LEGAL).map(([k, v]) => <A key={k} to={`/${k}`}>{L(lang, ...v.t)}</A>)}</div></div></footer>;
 };
 
 export const Shot: React.FC<{ name: string; alt: string; eager?: boolean; className?: string }> = ({ name, alt, eager, className }) => <img className={`shot ${className ?? ""}`} src={`/img/${name}.webp`} srcSet={`/img/${name}-800.webp 800w, /img/${name}.webp 1366w`} sizes="(max-width: 900px) 94vw, 760px" width="1366" height="768" alt={alt} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" />;
@@ -72,17 +72,16 @@ export const Till: React.FC<{ initial?: string; compact?: boolean }> = ({ initia
   );
 };
 
-export interface Cat { editions: { id: string; name: string; summary: string; summary_si: string; amount_cents: number; max_devices: number }[]; purchasable: boolean; test: boolean; tax_bps: number }
-const INCLUDED: [string, string][] = [["Billing, stock, purchases", "බිල්පත්, තොග, මිලදී ගැනීම්"], ["Customers, credit, suppliers", "පාරිභෝගිකයන්, ණය, සැපයුම්කරුවන්"], ["Reports, labels, backups", "වාර්තා, ලේබල්, උපස්ථ"], ["Sinhala and English", "සිංහල සහ ඉංග්‍රීසි"], ["Guides in both languages", "භාෂා දෙකෙන්ම උපදෙස්"]];
+export interface Cat { editions: { id: string; name: string; summary: string; summary_si: string; highlights_en: string; highlights_si: string; support_months: number | null; update_months: number | null; amount_cents: number; regular_cents: number | null; promo_ends_at: number | null; max_devices: number }[]; purchasable: boolean; test: boolean; tax_bps: number }
+const period = (lang: Lang, m: number | null) => (m == null ? L(lang, "see policy", "ප්‍රතිපත්තිය බලන්න") : m === 0 ? L(lang, "not included", "ඇතුළත් නැත") : m % 12 === 0 ? L(lang, `${m / 12} ${m === 12 ? "year" : "years"}`, `වසර ${m / 12}`) : L(lang, `${m} months`, `මාස ${m}`));
 const Prices: React.FC = () => {
   const { lang } = useNav();
   const { data, error } = useApi<Cat>("/api/catalog");
   return <><div className="plans">{(data?.editions ?? [{ id: "standard", name: "Standard" }, { id: "professional", name: "Professional" }] as Cat["editions"]).map((e) => <section key={e.id} className="receipt plan" aria-label={e.name}>
     <h2>{e.name}</h2><p>{L(lang, e.summary, e.summary_si) ?? "\u00a0"}</p><hr />
-    {INCLUDED.map(([a, b]) => <p className="r" key={a}><span>{L(lang, a, b)}</span><span>{L(lang, "yes", "ඔව්")}</span></p>)}
-    <p className="r"><span>{L(lang, "Help with setting up", "ස්ථාපනයට සහාය")}</span><span>{e.id === "professional" ? L(lang, "yes", "ඔව්") : L(lang, "guide only", "උපදෙස් පමණයි")}</span></p>
-    <p className="r"><span>{L(lang, "Computers", "පරිගණක")}</span><span>{e.max_devices ?? 1}</span></p><p className="r"><span>{L(lang, "Monthly fee", "මාසික ගාස්තුව")}</span><span>0.00</span></p><hr />
-    <p className="r big"><b>LKR</b><b>{e.amount_cents ? money(e.amount_cents) : "…"}</b></p><p className="small">{data?.tax_bps ? L(lang, `plus ${data.tax_bps / 100}% tax`, `බදු ${data.tax_bps / 100}% එකතු වේ`) : L(lang, "One payment", "එක් ගෙවීමක්")}</p>
+    <ul className="inc">{(L(lang, e.highlights_en, e.highlights_si) ?? "").split("\n").filter(Boolean).map((h) => <li key={h}>{h}</li>)}</ul>
+    <p className="r"><span>{L(lang, "Computers", "පරිගණක")}</span><span>{e.max_devices ?? 1}</span></p><p className="r"><span>{L(lang, "Updates", "යාවත්කාලීන")}</span><span>{period(lang, e.update_months)}</span></p><p className="r"><span>{L(lang, "Support", "සහාය")}</span><span>{period(lang, e.support_months)}</span></p><p className="r"><span>{L(lang, "Monthly fee", "මාසික ගාස්තුව")}</span><span>0.00</span></p><hr />
+    {e.regular_cents && <p className="r"><span>{L(lang, `Normal price, until ${date(e.promo_ends_at! - 1)}`, `සාමාන්‍ය මිල, ${date(e.promo_ends_at! - 1)} දක්වා`)}</span><s>{money(e.regular_cents)}</s></p>}<p className="r big"><b>LKR</b><b>{e.amount_cents ? money(e.amount_cents) : "…"}</b></p><p className="small">{data?.tax_bps ? L(lang, `plus ${data.tax_bps / 100}% tax`, `බදු ${data.tax_bps / 100}% එකතු වේ`) : L(lang, "One payment", "එක් ගෙවීමක්")}</p>
     {data?.purchasable ? <a className="btn" href={`/checkout?edition=${e.id}`}>{L(lang, `Buy ${e.name}`, `${e.name} මිලදී ගන්න`)}</a> : <button className="btn" disabled>{data ? L(lang, "Not on sale yet", "තවම විකිණීමට නැත") : "…"}</button>}</section>)}</div>
     {error && <p role="alert" className="note bad">{error}</p>}
     {data && !data.purchasable && <p className="note">{L(lang, "These prices are proposals. Sales open after the installer, prices and terms are approved.", "මෙම මිල යෝජනා මට්ටමේ පවතී. ස්ථාපකය, මිල සහ කොන්දේසි අනුමත වූ පසු විකිණීම ආරම්භ වේ.")}</p>}
@@ -126,6 +125,12 @@ const Changelog: React.FC = () => { const { data } = useApi<Rel[]>("/api/release
 const Requirements: React.FC = () => <section className="wrap sec top narrow"><h1>What you need</h1><dl className="facts"><dt>Computer</dt><dd>64-bit Windows 10 or 11, 4 GB memory, 1 GB free space, screen 1366 x 768 or larger</dd><dt>Receipts</dt><dd>80 mm or 58 mm printer that accepts ESC/POS, or any Windows printer through the print window</dd><dt>Labels</dt><dd>Label printer that accepts TSPL, or any Windows printer</dd><dt>Scanner</dt><dd>Any USB scanner that types like a keyboard and ends with Enter</dd><dt>Backup</dt><dd>A USB drive kept away from the computer</dd></dl><p className="note">We have not yet tested particular printer models. Try your own printer during the evaluation period before you buy.</p></section>;
 const Support: React.FC = () => { const [f, setF] = useState({ email: "", subject: "", message: "" }), [st, setSt] = useState<string | null>(null), [ok, setOk] = useState(false); return <section className="wrap sec top narrow"><h1>Support</h1><p>Tell us what you were doing and what the screen said. Never send your password, PIN or recovery key.</p>{ok ? <p className="note ok" role="status">Received. We will answer by email.</p> : <form onSubmit={(e) => { e.preventDefault(); setSt(null); api("POST", "/api/support", f).then(() => setOk(true), (x) => setSt(x.message)); }}>{st && <p className="note bad" role="alert">{st}</p>}<label className="field"><span>Your email</span><input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" /></label><label className="field"><span>Subject</span><input required minLength={3} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></label><label className="field"><span>Message</span><textarea required minLength={10} rows={7} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></label><button className="btn">Send message</button></form>}</section>; };
 
+export const Text: React.FC<{ body: string }> = ({ body }) => <>{body.split(/\n{2,}/).map((b, i) => { const ls = b.split("\n"), h = ls[0].startsWith("## ") ? ls.shift()!.slice(3) : null, li = ls.filter((x) => x.startsWith("- ")), p = ls.filter((x) => x && !x.startsWith("- ")); return <React.Fragment key={i}>{h && <h2>{h}</h2>}{p.length > 0 && <p>{p.join(" ")}</p>}{li.length > 0 && <ul>{li.map((x) => <li key={x}>{x.slice(2)}</li>)}</ul>}</React.Fragment>; })}</>;
+const Policy: React.FC<{ slug: string }> = ({ slug }) => {
+  const { lang } = useNav(), l = LEGAL[slug], { data: p, error } = useApi<{ version: string; approved_at: number | null; body_en: string; body_si: string }>(`/api/policies/${l.kind}`);
+  return <section className="wrap sec top narrow"><h1>{L(lang, ...l.t)}</h1>{error && <p className="note bad" role="alert">{error}</p>}{p && (p.approved_at ? <p className="small">{L(lang, `Version ${p.version}, in force since ${date(p.approved_at)}`, `සංස්කරණය ${p.version}, ${date(p.approved_at)} සිට`)}</p> : <p className="note">{L(lang, "Draft for the owner's review. Not in force until approved.", "හිමිකරුගේ සමාලෝචනය සඳහා කෙටුම්පතකි. අනුමත වන තෙක් බලාත්මක නොවේ.")}</p>)}{p && <Text body={L(lang, p.body_en, p.body_si)} />}</section>;
+};
+
 function Body({ path }: { path: string }) {
   const { lang } = useNav();
   const seg = path.slice(1);
@@ -140,7 +145,7 @@ function Body({ path }: { path: string }) {
   if (path === "/requirements") return <Requirements />;
   if (path === "/support") return <Support />;
   if (path === "/contact") return <section className="wrap sec top narrow"><h1>Contact</h1><p>TILLVORA POS is published by Harsh Apex Digital Solutions, Galle, Sri Lanka.</p><p>For questions, use the <a href="/support">support form</a>. The registered business address will be added here before sales open.</p></section>;
-  if (LEGAL[seg]) return <section className="wrap sec top narrow"><h1>{LEGAL[seg].t}</h1><p className="note">Draft for the owner's review. Not in force until approved.</p>{LEGAL[seg].body.map(([h, b]) => <React.Fragment key={h}><h2>{h}</h2><p>{b}</p></React.Fragment>)}</section>;
+  if (LEGAL[seg]) return <Policy key={seg} slug={seg} />;
   if (path === "/checkout") return <Checkout />;
   if (path === "/orders/return") return <OrderPage />;
   return <section className="wrap sec top narrow"><h1>Page not found</h1><p>The address may be old. <a href="/">Go to the first page</a>.</p></section>;

@@ -1,6 +1,6 @@
 import { openLicense, openRequest, signLicense } from "../../../packages/licensing";
 import type { Envelope } from "../../../packages/contracts";
-import { audit, type Env, Fail, now, rid, sha } from "./env";
+import { audit, creds, type Env, Fail, now, rid, sha } from "./env";
 type Row = Record<string, any>;
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -12,13 +12,14 @@ export async function makeCode(e: Env, licenseId: string) {
 
 /** Reserves a computer slot and returns the signed licence. The same computer always gets the same licence back. */
 export async function activate(e: Env, licenseId: string, input: unknown, actor: string): Promise<Envelope> {
-  if (!e.LICENSE_SIGNING_PRIVATE_KEY) throw new Fail(503, "NOT_READY", "Activation is not available right now.");
   const r = await openRequest(input);
   if (!r) throw new Fail(400, "REQUEST", "This is not a valid activation request file.");
   const t = now();
   if (r.created_at < t - 14 * 86400 || r.created_at > t + 86400) throw new Fail(400, "REQUEST_OLD", "This request is too old, or the computer's date is wrong. Make a new request file.");
   const l = await e.DB.prepare("SELECT l.*, n.edition_id, n.state AS ent_state FROM licenses l JOIN entitlements n ON n.id = l.entitlement_id WHERE l.id = ?").bind(licenseId).first<Row>();
   if (!l) throw new Fail(404, "NOT_FOUND", "Licence not found.");
+  const k = creds(e, l.environment); // a sandbox purchase is signed with the sandbox key, which the program for sale does not know
+  if (!k.seed || !k.keyId || !k.pub) throw new Fail(503, "NOT_READY", "Activation is not available right now.");
   if (l.state !== "active" || l.ent_state !== "active") throw new Fail(403, "DISABLED", "New activations are switched off for this licence.");
   if (r.major_version > l.max_major_version) throw new Fail(403, "VERSION", "This licence does not cover this version.");
   const used = await e.DB.prepare("SELECT license_id, device_binding FROM activation_requests WHERE nonce = ?").bind(r.nonce).first<Row>();
@@ -33,9 +34,9 @@ export async function activate(e: Env, licenseId: string, input: unknown, actor:
   if (!a) throw new Fail(409, "DEVICE_LIMIT", "This licence is already in use on another computer. Ask for a computer change in your account.");
   if (ins.meta.changes) await audit(e, actor, "activated", licenseId, { data: { activation: a.id } }).run();
   const f = await e.DB.prepare("SELECT feature FROM edition_features WHERE edition_id = ? ORDER BY feature").bind(l.edition_id).all<{ feature: string }>();
-  const env = await signLicense({ type: "license", schema_version: 1, product_id: "tillvora-pos", license_id: l.id, activation_id: a.id, edition: l.edition_id, features: f.results.map((x) => x.feature), max_major_version: l.max_major_version, issued_at: a.issued_at, device_binding: r.binding, environment: l.environment }, e.LICENSE_SIGNING_PRIVATE_KEY, e.LICENSE_KEY_ID);
+  const env = await signLicense({ type: "license", schema_version: 1, product_id: "tillvora-pos", license_id: l.id, activation_id: a.id, edition: l.edition_id, features: f.results.map((x) => x.feature), max_major_version: l.max_major_version, updates_until: l.updates_until ?? null, issued_at: a.issued_at, device_binding: r.binding, environment: l.environment }, k.seed, k.keyId);
   // A wrong key pair in the configuration must fail here, not on the customer's computer
-  if (!(await openLicense(env, e.LICENSE_KEY_ID, e.LICENSE_PUBLIC_KEY))) throw new Fail(500, "NOT_READY", "Activation is not available right now.");
+  if (!(await openLicense(env, k.keyId, k.pub))) throw new Fail(500, "NOT_READY", "Activation is not available right now.");
   return env;
 }
 

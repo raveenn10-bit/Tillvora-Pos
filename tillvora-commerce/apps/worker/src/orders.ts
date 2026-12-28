@@ -1,40 +1,44 @@
 import type { CheckoutInput, GatewayPayment } from "../../../packages/contracts";
 import { GatewayPayment as PaymentSchema, GatewayRefund } from "../../../packages/contracts";
 import { GatewayError, PaymentsLk, safeCheckoutUrl, type CheckoutBody } from "../../../packages/payments";
-import { audit, type Env, Fail, isLocal, log, mode, money, now, PROVIDER, rid, setting, sha, token } from "./env";
+import { audit, channel, creds, type Env, Fail, isLocal, log, type Mode, mode, money, now, PROVIDER, rid, setting, sha, token } from "./env";
 import { fixtureFetch } from "./fixture";
 
 type Row = Record<string, any>;
-export function gateway(e: Env): PaymentsLk {
-  if (e.PAYMENTS_MODE === "fixture" && isLocal(e)) return new PaymentsLk("fixture", (u, i) => fixtureFetch(e, u, i));
-  if (!e.PAYMENTS_LK_SECRET_KEY || !["test", "live"].includes(e.PAYMENTS_MODE)) throw new Fail(503, "PAYMENTS_OFF", "Online payment is not available yet.");
-  if (e.PAYMENTS_MODE === "live" ? !e.PAYMENTS_LK_SECRET_KEY.startsWith("sk_live_") : !e.PAYMENTS_LK_SECRET_KEY.startsWith("sk_test_")) throw new Fail(503, "PAYMENTS_OFF", "Online payment is not available yet.");
-  return new PaymentsLk(e.PAYMENTS_LK_SECRET_KEY);
+export function gateway(e: Env, m: Mode): PaymentsLk {
+  if (m === "test" && e.PAYMENTS_MODE === "fixture" && isLocal(e)) return new PaymentsLk("fixture", (u, i) => fixtureFetch(e, u, i));
+  const k = e.PAYMENTS_MODE === "fixture" ? null : creds(e, m).payKey;
+  if (!k || !k.startsWith(m === "live" ? "sk_live_" : "sk_test_")) throw new Fail(503, "PAYMENTS_OFF", "Online payment is not available yet.");
+  return new PaymentsLk(k);
 }
 
 /** What must be true before anyone can pay. Live sales need every owner approval on record. */
 export async function saleBlockers(e: Env): Promise<string[]> {
-  const out: string[] = [];
+  const out: string[] = [], m = mode(e), k = creds(e, m);
   if (e.PAYMENTS_MODE === "off") out.push("payments are off");
   if ((await setting(e, "sales_enabled")) !== "1") out.push("sales are not switched on");
-  const rel = await e.DB.prepare("SELECT r.is_sample, a.signature_status FROM releases r JOIN release_artifacts a ON a.release_id = r.id AND a.kind = 'installer' WHERE r.state = 'published' ORDER BY r.released_at DESC LIMIT 1").first<Row>();
+  const rel = await e.DB.prepare("SELECT r.is_sample, a.signature_status FROM releases r JOIN release_artifacts a ON a.release_id = r.id AND a.kind = 'installer' WHERE r.state = 'published' AND r.channel = ? ORDER BY r.released_at DESC LIMIT 1").bind(channel(m)).first<Row>();
   if (!rel) out.push("no installer is published");
   if (e.PAYMENTS_MODE === "live") {
-    if (rel && (rel.is_sample || rel.signature_status !== "signed")) out.push("the published installer is not signed");
-    if (await e.DB.prepare("SELECT 1 FROM prices WHERE active = 1 AND owner_approved_at IS NULL").first()) out.push("prices are not approved");
-    if ((await e.DB.prepare("SELECT COUNT(DISTINCT kind) n FROM policy_versions WHERE approved_at IS NOT NULL").first<number>("n")) !== 4) out.push("policies are not approved");
+    if (!k.payKey) out.push("the live payment key is not set");
+    if (!k.hooks[0]) out.push("the live webhook secret is not set");
+    if (rel && (rel.is_sample || (rel.signature_status !== "signed" && (await setting(e, "allow_unsigned_installer")) !== "1"))) out.push("the published installer is not signed");
+    if (await e.DB.prepare("SELECT 1 FROM prices p JOIN editions e ON e.id = p.edition_id WHERE p.active = 1 AND e.visible = 1 AND p.owner_approved_at IS NULL").first()) out.push("prices are not approved");
+    if ((await e.DB.prepare("SELECT COUNT(DISTINCT kind) n FROM policy_versions WHERE approved_at IS NOT NULL").first<number>("n")) !== 9) out.push("policies are not approved");
   }
-  if (!e.LICENSE_SIGNING_PRIVATE_KEY) out.push("licence signing is not configured");
+  if (!k.seed || !k.keyId || !k.pub) out.push("licence signing is not configured");
   return out;
 }
 
+/** The promotion running at this moment, if any. The lowest price wins if two overlap. */
+const PROMO = "LEFT JOIN promotions o ON o.id = (SELECT x.id FROM promotions x WHERE x.edition_id = e.id AND x.ended_at IS NULL AND x.starts_at <= ?1 AND x.ends_at > ?1 AND x.amount_cents < p.amount_cents ORDER BY x.amount_cents LIMIT 1)";
 export async function catalog(e: Env) {
-  const r = await e.DB.prepare("SELECT e.id, e.name, e.summary, e.summary_si, e.max_devices, p.amount_cents, p.currency, p.owner_approved_at IS NOT NULL AS approved FROM editions e JOIN prices p ON p.edition_id = e.id AND p.active = 1 WHERE e.visible = 1 ORDER BY e.sort").all<Row>();
+  const r = await e.DB.prepare(`SELECT e.id, e.name, e.summary, e.summary_si, e.highlights_en, e.highlights_si, e.support_months, e.update_months, e.max_devices, COALESCE(o.amount_cents, p.amount_cents) amount_cents, CASE WHEN o.id IS NULL THEN NULL ELSE p.amount_cents END regular_cents, o.ends_at AS promo_ends_at, p.currency, p.owner_approved_at IS NOT NULL AS approved FROM editions e JOIN prices p ON p.edition_id = e.id AND p.active = 1 ${PROMO} WHERE e.visible = 1 ORDER BY e.sort`).bind(now()).all<Row>();
   return { editions: r.results, tax_bps: Number(await setting(e, "tax_bps")), purchasable: (await saleBlockers(e)).length === 0, test: e.PAYMENTS_MODE !== "live" };
 }
 
 async function price(e: Env, i: CheckoutInput) {
-  const ed = await e.DB.prepare("SELECT e.*, p.amount_cents, p.currency FROM editions e JOIN prices p ON p.edition_id = e.id AND p.active = 1 WHERE e.id = ? AND e.visible = 1").bind(i.edition).first<Row>();
+  const ed = await e.DB.prepare(`SELECT e.*, COALESCE(o.amount_cents, p.amount_cents) amount_cents, p.amount_cents AS regular_cents, p.currency FROM editions e JOIN prices p ON p.edition_id = e.id AND p.active = 1 ${PROMO} WHERE e.id = ?2 AND e.visible = 1`).bind(now(), i.edition).first<Row>();
   if (!ed) throw new Fail(400, "EDITION", "That edition is not on sale.");
   const subtotal = ed.amount_cents * i.quantity;
   let discount = 0;
@@ -57,7 +61,7 @@ export async function createOrder(e: Env, i: CheckoutInput) {
   const seen = await e.DB.prepare("SELECT id, request_hash FROM orders WHERE client_request_id = ?").bind(i.clientRequestId).first<Row>();
   if (seen) throw new Fail(409, seen.request_hash === hash ? "ALREADY_STARTED" : "REQUEST_REUSED", "This checkout was already started. Reload the page to begin again.");
   const p = await price(e, i), t = now(), access = token(), id = rid("ord"), cust = rid("cus"), item = rid("itm");
-  const snapshot = { edition: i.edition, name: p.ed.name, unit_cents: p.ed.amount_cents, quantity: i.quantity, max_devices: p.ed.max_devices, tax_bps: p.taxBps, coupon: i.coupon ?? null, customer: { name: i.name, phone: i.phone ?? null, company: i.company ?? null }, locale: i.locale };
+  const snapshot = { edition: i.edition, name: p.ed.name, unit_cents: p.ed.amount_cents, regular_cents: p.ed.regular_cents, support_months: p.ed.support_months, update_months: p.ed.update_months, quantity: i.quantity, max_devices: p.ed.max_devices, tax_bps: p.taxBps, coupon: i.coupon ?? null, customer: { name: i.name, phone: i.phone ?? null, company: i.company ?? null }, locale: i.locale };
   const s: D1PreparedStatement[] = [
     // One customer per email address; the address itself is proven later by a sign-in link
     e.DB.prepare("INSERT INTO customers (id, name, phone, company, locale, created_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS (SELECT 1 FROM customer_emails WHERE email = ?7)").bind(cust, i.name, i.phone ?? null, i.company ?? null, i.locale, t, i.email),
@@ -93,7 +97,7 @@ export async function startAttempt(e: Env, orderId: string): Promise<{ url: stri
     await e.DB.prepare("INSERT INTO payment_attempts (id, order_id, provider, mode, idempotency_key, request_json, amount_cents, currency, created_at) VALUES (?,?,?,?,?,?,?,?,?)").bind(a.id, o.id, PROVIDER, mode(e), a.id, a.request_json, o.total_cents, o.currency, t).run();
   }
   try {
-    const c = await gateway(e).create(a.request_json, a.idempotency_key); // same key and same bytes on every retry
+    const c = await gateway(e, o.environment).create(a.request_json, a.idempotency_key); // same key and same bytes on every retry
     const okUrl = safeCheckoutUrl(c.url) || (isLocal(e) && c.url.startsWith(`${e.APP_URL}/__fixture/`));
     if (c.mode !== mode(e) || c.payment.amountCents !== o.total_cents || c.payment.currency !== o.currency || c.payment.reference !== o.id || !okUrl) {
       await e.DB.batch([e.DB.prepare("UPDATE payment_attempts SET state = 'rejected', error_code = 'MISMATCH', checkout_id = ?1 WHERE id = ?2").bind(c.id, a.id), audit(e, "system", "checkout_mismatch", o.id, { outcome: "refused" })]);
@@ -110,6 +114,8 @@ export async function startAttempt(e: Env, orderId: string): Promise<{ url: stri
   }
 }
 
+/** Null means the package sets no limit. */
+const addMonths = (t: number, m: number | null | undefined) => { if (m == null) return null; const d = new Date(t * 1000); d.setUTCMonth(d.getUTCMonth() + m); return Math.floor(d.getTime() / 1000); };
 /**
  * The only road to a paid order. The webhook and the return-page check both end here with a payment the provider
  * itself reported. Everything is one atomic batch guarded by unique keys, so repeating it changes nothing.
@@ -134,7 +140,7 @@ export async function finalizeVerifiedPayment(e: Env, attempt: Row, p: GatewayPa
   ];
   for (let n = 0; n < o.quantity; n++) {
     s.push(e.DB.prepare("INSERT INTO entitlements (id, order_item_id, unit_index, order_id, customer_id, edition_id, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(order_item_id, unit_index) DO NOTHING").bind(rid("ent"), o.item_id, n, o.id, o.customer_id, o.edition_id, t));
-    s.push(e.DB.prepare("INSERT INTO licenses (id, entitlement_id, environment, max_devices, max_major_version, created_at) SELECT ?1, id, ?2, ?3, ?4, ?5 FROM entitlements WHERE order_item_id = ?6 AND unit_index = ?7 ON CONFLICT(entitlement_id) DO NOTHING").bind(rid("lic"), o.environment, o.max_devices, o.max_major_version, t, o.item_id, n));
+    s.push(e.DB.prepare("INSERT INTO licenses (id, entitlement_id, environment, max_devices, max_major_version, created_at, updates_until, support_until) SELECT ?1, id, ?2, ?3, ?4, ?5, ?8, ?9 FROM entitlements WHERE order_item_id = ?6 AND unit_index = ?7 ON CONFLICT(entitlement_id) DO NOTHING").bind(rid("lic"), o.environment, o.max_devices, o.max_major_version, t, o.item_id, n, addMonths(t, snap.update_months), addMonths(t, snap.support_months)));
   }
   const r = await e.DB.batch(s);
   const dup = await e.DB.prepare("SELECT is_duplicate FROM payment_transactions WHERE payment_id = ? AND mode = ?").bind(p.id, p.mode).first<number>("is_duplicate");
@@ -216,7 +222,7 @@ export async function reconcile(e: Env, orderId: string, by: string) {
   for (const a of list.results) {
     await e.DB.prepare("UPDATE payment_attempts SET last_checked_at = ? WHERE id = ?").bind(now(), a.id).run();
     try {
-      const c = await gateway(e).get(a.checkout_id);
+      const c = await gateway(e, a.mode).get(a.checkout_id);
       if (c.id !== a.checkout_id) continue;
       if (c.payment.status === "succeeded" && c.status === "completed") await finalizeVerifiedPayment(e, a, c.payment, by);
       else if (c.status === "expired" || c.status === "canceled") await e.DB.batch([e.DB.prepare("UPDATE payment_attempts SET state = ? WHERE id = ? AND state <> 'succeeded'").bind(c.status === "expired" ? "expired" : "cancelled", a.id), e.DB.prepare("UPDATE orders SET payment_state = ? WHERE id = ? AND payment_state = 'pending'").bind(c.status === "expired" ? "expired" : "cancelled", orderId)]);
