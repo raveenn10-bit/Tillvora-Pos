@@ -20,7 +20,7 @@ Important actions ask for a new code each time. A code works once, so wait for t
 
 ## Publish a version
 1. Build and **sign** the installer. Scan it.
-2. **Releases**, **New release**, upload the installer and the guides. The checksum is compared on arrival.
+2. **Releases**, **New release**, upload the installer and the guides. The checksum is compared on arrival. A file over 95 MB (the installer with WebView2 inside) goes up from a computer signed in to Cloudflare: `npm run release:upload -- 1.1.0 installer path/to/TillvoraPOS-Setup-v1.1.0.exe`. Files over 300 MB are refused.
 3. **Mark checked**: say whether it is signed and the scan result.
 4. **Publish**. Published files cannot be changed. To fix one, publish a new version and withdraw the old.
 

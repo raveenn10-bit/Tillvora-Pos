@@ -1,6 +1,6 @@
 # Deployment plan
 
-**Live since 28 December 2026, payments off.** Worker `tillvora` (https://tillvora.harsh-apex.workers.dev) in the chamodhasini2003@gmail.com Cloudflare account, built from `main` on every push. D1 is migrated and `SESSION_SECRET` is set. Still open: R2, email, licence key, Payments.lk, approvals.
+**Live since 28 December 2026, payments off.** Worker `tillvora` (https://tillvora.harsh-apex.workers.dev) in the chamodhasini2003@gmail.com Cloudflare account, built from `main` on every push. D1 is migrated and `SESSION_SECRET` is set. R2 bucket `tillvora-releases` is connected and private. Still open: email, licence key, Payments.lk, approvals.
 
 1. **Owner decisions:** seller's legal name, domain, prices, tax, refund, licence and privacy texts, the 14-day evaluation.
 2. **Cloudflare:** switch on R2 (Cloudflare asks for a payment card), run `npx wrangler r2 bucket create tillvora-releases`, leave public access off, then turn on the `r2_buckets` line in `wrangler.jsonc`. Until then the site works, but downloads and uploads answer "not set up yet".

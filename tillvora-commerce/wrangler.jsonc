@@ -11,7 +11,6 @@
   // Safe defaults: payments off. Local work overrides these in .dev.vars.
   "vars": { "APP_URL": "https://pos.harshapex.com.lk", "PAYMENTS_MODE": "off", "LICENSE_KEY_ID": "", "LICENSE_PUBLIC_KEY": "", "EMAIL_FROM": "" },
   "d1_databases": [{ "binding": "DB", "database_name": "tillvora-commerce", "database_id": "fdb585c6-6823-4e20-a990-804f5e9b4400", "migrations_dir": "database/migrations" }],
-  // After R2 is switched on and the bucket exists, remove the two slashes:
-  // "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "tillvora-releases" }],
+  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "tillvora-releases" }],
   "workers_dev": true
 }
