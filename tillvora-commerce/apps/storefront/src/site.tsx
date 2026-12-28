@@ -29,7 +29,7 @@ const Header: React.FC = () => {
   const links: [string, string, string][] = [["/features", "Features", "විශේෂාංග"], ["/pricing", "Pricing", "මිල"], ["/demo", "Try it", "අත්හදා බලන්න"], ["/faq", "Questions", "ප්‍රශ්න"], ["/support", "Support", "සහාය"]];
   return (
     <header className="head"><a className="skip" href="#main">{L(lang, "Skip to content", "අන්තර්ගතයට යන්න")}</a>
-      <div className="wrap head-in"><A to="/" className="brand"><img src="/logo.svg" alt="" width="34" height="34" />TILLVORA</A>
+      <div className="wrap head-in"><A to="/" className="brand"><img src="/logo.png" alt="" width="34" height="34" />TILLVORA</A>
         <button className="menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>{L(lang, "Menu", "මෙනුව")}</button>
         <nav id="nav" className={open ? "open" : ""} aria-label="Main">{links.map(([p, e, s]) => <A key={p} to={p} aria-current={path === p ? "page" : undefined}>{L(lang, e, s)}</A>)}<a href="/account">{L(lang, "My account", "මගේ ගිණුම")}</a>
           {siPaths.has(path) && <a href={href(lang === "si" ? "en" : "si", path)} hrefLang={lang === "si" ? "en" : "si"} lang={lang === "si" ? "en" : "si"}>{lang === "si" ? "English" : "සිංහල"}</a>}</nav>
@@ -38,7 +38,7 @@ const Header: React.FC = () => {
 };
 const Footer: React.FC = () => {
   const { lang } = useNav();
-  return <footer className="foot"><div className="wrap foot-in"><div><b className="brand"><img src="/logo.svg" alt="" width="28" height="28" />TILLVORA POS</b><p>One System. Every Business.</p></div>
+  return <footer className="foot"><div className="wrap foot-in"><div><b className="brand"><img src="/logo.png" alt="" width="28" height="28" />TILLVORA POS</b><p>One System. Every Business.</p></div>
     <div><h2>{L(lang, "Shops", "කඩ වර්ග")}</h2>{BUSINESSES.slice(0, 6).map((b) => <A key={b.slug} to={`/business/${b.slug}`}>{L(lang, b.en, b.si)}</A>)}</div>
     <div><h2>{L(lang, "Product", "නිෂ්පාදනය")}</h2><a href="/download">{L(lang, "Download", "බාගත කරන්න")}</a><a href="/requirements">{L(lang, "What you need", "අවශ්‍යතා")}</a><a href="/changelog">{L(lang, "Versions", "සංස්කරණ")}</a><a href="/contact">{L(lang, "Contact", "සම්බන්ධ වන්න")}</a></div>
     <div><h2>{L(lang, "Terms", "කොන්දේසි")}</h2>{Object.entries(LEGAL).map(([k, v]) => <A key={k} to={`/${k}`}>{L(lang, ...v.t)}</A>)}</div></div></footer>;

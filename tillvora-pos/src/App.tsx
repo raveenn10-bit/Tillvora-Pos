@@ -66,7 +66,7 @@ export const App: React.FC = () => {
     <div className="h-screen flex flex-col">
       {!s.full && (
         <header className="h-10 shrink-0 px-3 bg-navy-950 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm min-w-0"><img src="/branding/tillvora-logo.svg" alt="" className="w-6 h-6" /><b className="tracking-wide">TILLVORA</b><span className="text-slate-300 truncate">{s.config.business.store_name}</span>{!!s.config.business.is_demo && <span className="rounded bg-amber-400 text-slate-900 px-1.5 text-[11px] font-semibold">Demo data</span>}</div>
+          <div className="flex items-center gap-2 text-sm min-w-0"><img src="/branding/tillvora-icon.png" alt="" className="w-6 h-6" /><b className="tracking-wide">TILLVORA</b><span className="text-slate-300 truncate">{s.config.business.store_name}</span>{!!s.config.business.is_demo && <span className="rounded bg-amber-400 text-slate-900 px-1.5 text-[11px] font-semibold">Demo data</span>}</div>
           <div className="flex items-center gap-1">
             <span className="text-xs text-slate-300 mr-2">{s.config.session.full_name}</span>
             <button type="button" className={icon} onClick={() => s.set({ lang: s.lang === "en" ? "si" : "en" })}><Languages className="w-4 h-4" />{s.lang === "en" ? "සිංහල" : "English"}</button>

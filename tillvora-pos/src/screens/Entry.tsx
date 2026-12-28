@@ -11,7 +11,7 @@ const Shell: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ childr
     <div className="h-screen overflow-y-auto bg-navy-950 p-4 flex">
       <div className={`m-auto w-full ${wide ? "max-w-4xl" : "max-w-sm"}`}>
         <div className="mb-4 flex items-center justify-between text-white">
-          <div className="flex items-center gap-3"><img src="/branding/tillvora-logo.svg" alt="" className="w-10 h-10" /><div><div className="font-bold tracking-wide">TILLVORA POS</div><div className="text-xs text-slate-300">{t("One System. Every Business.")}</div></div></div>
+          <div className="flex items-center gap-3"><img src="/branding/tillvora-icon.png" alt="" className="w-10 h-10" /><div><div className="font-bold tracking-wide">TILLVORA POS</div><div className="text-xs text-slate-300">{t("One System. Every Business.")}</div></div></div>
           <button type="button" className="text-xs text-slate-200 underline" onClick={() => set({ lang: lang === "en" ? "si" : "en" })}>{lang === "en" ? "සිංහල" : "English"}</button>
         </div>
         <div className="panel p-5">{children}</div>
