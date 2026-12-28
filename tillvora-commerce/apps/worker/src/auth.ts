@@ -64,10 +64,26 @@ async function checkTotp(e: Env, id: string, code: string) {
   await limit(e, `totp:${id}`, 8, 900);
   const u = await e.DB.prepare("SELECT totp_secret_enc FROM admin_users WHERE id = ?").bind(id).first<string>("totp_secret_enc");
   if (!u || !e.SESSION_SECRET || !/^\d{6}$/.test(code)) return false;
-  const secret = await openTotp(e.SESSION_SECRET, u), cur = Math.floor(now() / 30);
+  const pending = u.startsWith("pending:");
+  const secret = await openTotp(e.SESSION_SECRET, pending ? u.slice(8) : u), cur = Math.floor(now() / 30);
   // Each code works once: the last accepted time step only moves forward
-  for (const s of [cur - 1, cur, cur + 1]) if ((await totpAt(secret, s)) === code) return !!(await e.DB.prepare("UPDATE admin_users SET totp_last_step = ?1 WHERE id = ?2 AND totp_last_step < ?1").bind(s, id).run()).meta.changes;
+  for (const s of [cur - 1, cur, cur + 1]) if ((await totpAt(secret, s)) === code) return !!(await e.DB.prepare("UPDATE admin_users SET totp_last_step = ?1, totp_secret_enc = ?3 WHERE id = ?2 AND totp_last_step < ?1 AND totp_secret_enc = ?4").bind(s, id, pending ? u.slice(8) : u, u).run()).meta.changes;
   return false;
+}
+/**
+ * First sign-in of a new administrator, who has no authenticator yet: shows a new secret to the holder of a valid email
+ * link. It becomes final with the first correct code. After that this answers null for ever.
+ */
+export async function enrollAdmin(e: Env, tok: string) {
+  const mail = await e.DB.prepare("SELECT email FROM email_verification_tokens WHERE token_hash = ? AND purpose = 'admin' AND used_at IS NULL AND expires_at > ?").bind(await sha(tok), now()).first<string>("email");
+  const u = mail ? await e.DB.prepare("SELECT id, totp_secret_enc FROM admin_users WHERE email = ? AND active = 1").bind(mail).first<{ id: string; totp_secret_enc: string }>() : null;
+  if (!u) throw new Fail(400, "SIGN_IN", "This link has expired or was already used. Ask for a new one.");
+  if (u.totp_secret_enc && !u.totp_secret_enc.startsWith("pending:")) return null;
+  if (!e.SESSION_SECRET) throw new Fail(503, "SETUP", "Sign-in is not set up yet.");
+  const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[b & 31]).join("");
+  const r = await e.DB.prepare("UPDATE admin_users SET totp_secret_enc = ? WHERE id = ? AND totp_secret_enc = ?").bind(`pending:${await sealTotp(e.SESSION_SECRET, secret)}`, u.id, u.totp_secret_enc).run();
+  if (!r.meta.changes) throw new Fail(409, "RETRY", "Open the link again.");
+  return { secret, uri: `otpauth://totp/TILLVORA:${encodeURIComponent(mail!)}?secret=${secret}&issuer=TILLVORA` };
 }
 export async function verifyAdmin(c: C, tok: string, code: string) {
   // The code is checked before the link is used up, so a typing mistake does not cost a new email

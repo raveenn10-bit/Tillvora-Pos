@@ -267,6 +267,17 @@ async function adminLogin(role: string, email = `${role}@shop.test`) {
   return { a, code, id };
 }
 describe("admin", () => {
+  it("a new administrator sets up the authenticator once, only with a valid link", async () => {
+    await env.DB.batch([env.DB.prepare("INSERT INTO admin_users (id, email, name, totp_secret_enc, created_at) VALUES ('adm_new','new@shop.test','New','',1)"), env.DB.prepare("INSERT INTO role_assignments VALUES ('adm_new','owner')")]);
+    const a = new Browser(), link = async () => { await a.req("POST", "/api/admin/auth/request-link", { email: "new@shop.test" }); return mails.pop().text.match(/#token=([0-9a-f]{64})/)[1]; }, enrol = (token: string) => a.json("POST", "/api/admin/auth/enroll", { token });
+    expect((await enrol("0".repeat(64))).status).toBe(400);
+    const tok = await link(), first = (await enrol(tok)).body.secret, second = (await enrol(tok)).body.secret, step = Math.floor(Date.now() / 30_000);
+    expect(first).toMatch(/^[A-Z2-7]{32}$/); expect(second).not.toBe(first);
+    expect((await a.json("POST", "/api/admin/auth/verify", { token: tok, totp: await totpAt(first, step) })).status).toBe(400);
+    expect((await a.json("POST", "/api/admin/auth/verify", { token: tok, totp: await totpAt(second, step) })).status).toBe(200);
+    expect((await a.json("GET", "/api/admin/me")).status).toBe(200); expect((await enrol(tok)).status).toBe(400);
+    const again = (await enrol(await link())).body; expect(again).toEqual({ enrolled: true });
+  });
   it("needs both factors, enforces roles, and a code works once", async () => {
     for (const p of ["/me", "/orders", "/summary", "/licenses", "/releases", "/settings", "/audit", "/email", "/tickets", "/products", "/customers"]) expect((await new Browser().json("GET", `/api/admin${p}`)).status, p).toBe(401);
     const { a } = await adminLogin("support"); expect((await a.json("GET", "/api/admin/orders")).status).toBe(200);

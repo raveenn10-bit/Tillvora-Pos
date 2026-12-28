@@ -1,11 +1,9 @@
 # Website admin guide
 
 ## First administrator
-```
-SESSION_SECRET=<the same value stored in Cloudflare> npm run admin:make -- you@example.com "Your name" owner > admin.sql
-npx wrangler d1 execute DB --remote --file admin.sql
-```
-Add the authenticator secret it shows to an authenticator app, then delete `admin.sql`. Sign in at `/admin` with the emailed link and the 6-digit code.
+Add a row to `admin_users` with an empty `totp_secret_enc`, and the role in `role_assignments`. The person opens `/admin`, asks for a link, and sets up the authenticator app at the first sign-in. The key is shown only then. `npm run admin:make` is the other way, when you know the session secret.
+
+If someone loses the phone, set their `totp_secret_enc` to an empty text in D1. They set up a new one at the next sign-in.
 
 ## Roles
 | Role | Can do |

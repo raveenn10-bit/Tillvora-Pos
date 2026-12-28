@@ -5,7 +5,7 @@ import { CheckoutInput, email, GatewayEvent } from "../../../packages/contracts"
 import { verifySignature } from "../../../packages/payments";
 import { esc } from "../../../packages/email";
 import { adminApi } from "./admin";
-import { type App, customer, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
+import { type App, customer, enrollAdmin, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
 import { audit, type Env, Fail, isLocal, limit, log, mode, money, now, PROVIDER, rid, setting, sha, store, token } from "./env";
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
@@ -109,6 +109,7 @@ app.post("/api/auth/request-link", async (c) => { const b = await input(c, z.obj
 app.post("/api/auth/verify", async (c) => { await limit(c.env, `verify:${c.get("ip")}`, 20, 900); await verifyCustomer(c, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json({ ok: true }); });
 app.post("/api/auth/logout", async (c) => { await logout(c, "customer"); return c.json({ ok: true }); });
 app.post("/api/admin/auth/request-link", async (c) => { await limit(c.env, `alink-ip:${c.get("ip")}`, 8, 900); await requestLink(c.env, (await input(c, z.object({ email }))).email, "admin", "en"); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }, 202); });
+app.post("/api/admin/auth/enroll", async (c) => { await limit(c.env, `aenroll:${c.get("ip")}`, 12, 900); const r = await enrollAdmin(c.env, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json(r ?? { enrolled: true }); });
 app.post("/api/admin/auth/verify", async (c) => { await limit(c.env, `averify:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), totp: z.string() })); await verifyAdmin(c, b.token, b.totp); return c.json({ ok: true }); });
 app.post("/api/admin/auth/logout", async (c) => { await logout(c, "admin"); return c.json({ ok: true }); });
 app.route("/api/admin", adminApi);
