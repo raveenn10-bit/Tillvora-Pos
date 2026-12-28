@@ -45,7 +45,9 @@ Your account has no password. Press **Customer login**, enter your email address
 2. Press **Yes** and follow the steps.
 3. Open **TillvoraPOS** from the Start menu and set up your shop.
 
-If Windows says it does not know the publisher, press **More info**, then **Run anyway**, but only for a file you downloaded from your own account.
+![The blue Windows message: press More info, then Run anyway](buy-smart)
+
+**If this blue message appears, do not worry.** Windows shows it because our installer does not have a publisher certificate yet. If you downloaded the file from your own account, press **More info**, then **Run anyway**. If someone else sent you the file, do not run it.
 
 ## 7. Activate
 ![The licence screen after activation](buy-active)

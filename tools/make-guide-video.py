@@ -27,7 +27,8 @@ CARDS = {"intro": (4.2, card(f"{logo}<h1>TILLVORA POS<br>භාවිත කර�
 if BUY:
     CARDS["intro"] = (4.6, card(f"{logo}<h1 style='font-size:78px'>TILLVORA POS<br>මිලදී ගෙන සක්‍රිය කරන හැටි</h1><h2>පියවර 7කින්. මෙහි ඇති නම, ඇණවුම සහ මිල උදාහරණ පමණයි.</h2>")); del CARDS["install"]
     CARDS["pay"] = (13, card("<h1 style='font-size:64px'>Payments.lk ගෙවීම් පිටුව විවෘත වෙනවා</h1><ol style='width:1500px'><li>මුදල හරිද බලන්න</li><li>කාඩ් විස්තර දාන්නේ එතන විතරයි. අපිට කාඩ් අංකය පේන්නේ නැහැ</li><li>බැංකුව OTP එකක් ඇසුවොත් එය දාන්න</li><li>ඉවර වුණාම අපේ පිටුවට ඉබේම එනවා. එතකන් පිටුව වහන්න එපා</li></ol><h2 style='color:#ffd479'>කාඩ් අංකය හෝ OTP එක phone එකෙන් කිසිවෙකුට දෙන්න එපා.</h2>"))
-    CARDS["setup"] = (12, card(f"{pic}<h1 style='font-size:62px'>පරිගණකයේ ස්ථාපනය කරන්න</h1><ol><li><b>TILLVORA-POS-Setup.exe</b> දෙවරක් ඔබන්න</li><li><b>Yes</b> ඔබා පියවර අනුගමනය කරන්න</li><li>Windows අනතුරු ඇඟවුවොත්, ඔබේම ගිණුමෙන් ගත් ගොනුවක් නම් <b>More info</b>, <b>Run anyway</b></li><li>කඩයේ නම දමා සකසන්න</li></ol>"))
+    CARDS["setup"] = (8, card(f"{pic}<h1 style='font-size:62px'>පරිගණකයේ ස්ථාපනය කරන්න</h1><ol><li><b>TILLVORA-POS-Setup.exe</b> දෙවරක් ඔබන්න</li><li><b>Yes</b> ඔබා පියවර අනුගමනය කරන්න</li><li>කඩයේ නම දමා සකසන්න</li></ol>"))
+    CARDS["smart"] = (10, page("body{width:1920px;height:1080px;background:#e9eef7;color:#0b1220;padding:44px 60px;text-align:center}h1{font-size:62px;line-height:1.4}p{font-size:40px;line-height:1.5;margin-top:4px}img{width:1330px;margin-top:14px}", f"<h1>මේ නිල් පණිවිඩය ආවොත් බය වෙන්න එපා</h1><p>ඔබේ ගිණුමෙන් බාගත් ගොනුව නම් <b>1. More info</b>, <b>2. Run anyway</b> ඔබන්න</p><img src='data:image/webp;base64,{b64(img / 'img/app-buy-smart-2048.webp')}'>"))
     CARDS["end"] = (6.5, card(f"{logo}<h1 style='font-size:76px'>දැන් බිල් කරන්න පටන් ගන්න</h1><h2>උදව් ඕන නම් WhatsApp 077 066 3154<br>pos.harshapex.com.lk/how-to-buy</h2>"))
 caps = {}; last = ""; lc = 0
 for b in B:

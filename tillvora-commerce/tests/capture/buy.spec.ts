@@ -70,12 +70,12 @@ test("buy", async () => {
   const css = readFileSync("node_modules/@fontsource/noto-sans-sinhala/files/noto-sans-sinhala-sinhala-400-normal.woff2").toString("base64"), bold = readFileSync("node_modules/@fontsource/noto-sans-sinhala/files/noto-sans-sinhala-sinhala-700-normal.woff2").toString("base64");
   await page.setContent(m.html.replace("<body style=\"", `<style>@font-face{font-family:'Noto Sans Sinhala';src:url(data:font/woff2;base64,${css})}@font-face{font-family:'Noto Sans Sinhala';font-weight:700;src:url(data:font/woff2;base64,${bold})}header{position:sticky;top:0;background:#fff;border-bottom:1px solid #d5dbe6;padding:14px 32px;font-size:15px;line-height:1.6}header b{font-size:19px}</style><body style="`).replace(/(<body[^>]*>)/, `$1<header><b>${m.subject}</b><br>TILLVORA POS &nbsp;→&nbsp; ${shown}</header>`)); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(300);
   await look("ටික වෙලාවකින් මේ email එක එනවා. නැත්නම් Spam එකත් බලන්න.", null, { hold: .8 });
-  await look("ඇණවුම, රිසිට්පත් අංකය සහ ගෙවූ මුදල මෙතන තියෙනවා.", page.getByText("රිසිට්පත", { exact: true }), { zoom: 1.35, hold: .6 });
+  await look("ඉන්වොයිසි අංකය සහ ගෙවූ මුදල මෙතන තියෙනවා.", page.getByText("ඉන්වොයිසිය", { exact: true }), { zoom: 1.35, hold: .6 });
   await look("මේ ඔබේ බලපත්‍ර අංකය.", page.getByText("බලපත්‍ර අංකය"), { zoom: 1.35, hold: .6 });
   await pic("buy-email", page.getByText("බලපත්‍ර අංකය"));
   await look("සක්‍රිය කිරීමේ කේතය මේක. Copy කරගන්න.", page.getByText(code), { click: true, zoom: 1.45, hold: 1.2 });
   await look("ආයෙත් බාගන්න හෝ අලුත් කේතයක් ගන්න ගිණුම විවෘත කරන්න.", page.getByText("මගේ ගිණුම විවෘත කරන්න"), { zoom: 1.35, hold: .5 });
-  chapter = 6; beats.push({ ch: 6, card: "setup" });
+  chapter = 6; beats.push({ ch: 6, card: "setup" }, { ch: 6, card: "smart" });
   chapter = 7; await page.goto("http://localhost:1420"); await page.waitForTimeout(900);
   const nav = page.getByRole("navigation").getByRole("button", { name: "Settings", exact: true }); await nav.waitFor(); await page.waitForTimeout(500);
   await press("මෘදුකාංගයේ Settings ඔබන්න.", nav);

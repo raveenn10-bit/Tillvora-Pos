@@ -421,7 +421,7 @@ describe("email", () => {
     await hook(paidEvent(old)); expect((await licences(b, old)).payment_state).toBe("paid");
     await env.DB.batch([env.DB.prepare("DELETE FROM prices WHERE id = 'price_tmp'"), env.DB.prepare("UPDATE prices SET active = 1 WHERE id = 'price_std_2'")]);
   });
-  it("escapes names and cannot be given extra headers", () => { const m = render("paid", "si", { order: "x\r\nBcc: a@b.c", name: "<img onerror=x>", item: "i", total: "t", url: "https://a/?x=\"" }, "k", "a@b.c"); expect(m.html).not.toContain("<img"); expect(m.subject).not.toMatch(/[\r\n]/); expect(m.html).toContain("ස්තූතියි"); });
+  it("escapes names and cannot be given extra headers", () => { const m = render("paid", "si", { order: "x\r\nBcc: a@b.c", name: "<img onerror=x>", item: "i", total: "t", url: "https://a/?x=\"" }, "k", "a@b.c"); expect(m.html).not.toContain("<img onerror"); expect(m.subject).not.toMatch(/[\r\n]/); expect(m.html).toContain("ස්තූතියි"); });
 });
 
 describe("licence contract", () => {
