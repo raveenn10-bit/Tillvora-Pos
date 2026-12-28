@@ -3,12 +3,13 @@
 ## Not done, because it needs you
 | Waiting for | Why |
 |---|---|
-| Code-signing certificate | Windows warns about unsigned installers. The website refuses live sales without a signed one |
-| Payments.lk test keys | Your account is live, but every payment test here used a local stand-in |
-| Email account and domain | No real email has been sent |
-| R2 switched on in Cloudflare | Needs your payment card. File delivery was tested locally only |
+| Code-signing certificate | Windows warns about unsigned installers. The website refuses live sales unless the installer is signed or the owner allows an unsigned one in admin |
+| A sandbox purchase from start to finish | Both webhooks accept signed Payments.lk test events. No sandbox card payment has been made on the real website yet |
+| A real payment | The live key is stored but has never been used. It is proven only by the first authorised payment |
+| First admin sign-in and first email | The email key is stored. No email has been sent from the real website yet |
+| Payments.lk confirmation | Ask them in writing that selling software licences is allowed on your account |
 | Real printers, scanner, scale, USB drive | None were available |
-| Approval of prices, tax, refund, licence, privacy | LKR 15,000 and 25,000 are proposals. The policy pages are marked as drafts |
+| Approval of prices and nine policies | LKR 15,000 and 25,000 are proposals. Each policy has a part only you can decide. Have a lawyer read them |
 | Pharmacy rules | Do not sell a pharmacy edition before a regulatory review |
 
 ## Decisions I made that you can change
@@ -23,5 +24,5 @@
 - Website receipts are pages that the browser saves as PDF.
 - Refund money is sent from the Payments.lk dashboard, then recorded here.
 - Selling prices are per product or variant, not per batch.
-- Checkout, account and policy pages are in English. The main sales pages and guides are in English and Sinhala.
+- Checkout and account pages are in English. The main sales pages, policies and the user guide are in English and Sinhala.
 - Some settings and messages in the shop program are in English.

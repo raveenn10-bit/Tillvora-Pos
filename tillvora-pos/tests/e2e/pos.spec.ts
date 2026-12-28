@@ -245,6 +245,7 @@ test("purchases raise stock and what we owe", async () => {
   await page.getByRole("button", { name: "Add supplier" }).click();
   await dlg().getByLabel("Name", { exact: true }).fill("Lanka Traders");
   await dlg().getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await nav("Purchases");
   await page.getByRole("button", { name: "Receive goods" }).click();
   await dlg().getByLabel("Supplier", { exact: true }).selectOption({ label: "Lanka Traders" });
