@@ -119,6 +119,7 @@ app.post("/api/admin/auth/logout", async (c) => { await logout(c, "admin"); retu
 app.route("/api/admin", adminApi);
 app.route("/api/ci", ci);
 /** The policy in force, or the draft marked as one. Buyers accept exactly the versions shown here. */
+app.get("/api/portfolio", async (c) => { c.header("Cache-Control", "public, max-age=60"); return c.json((await c.env.DB.prepare("SELECT id, name, category_en, category_si, body_en, body_si, features_en, features_si, status_en, status_si, image, logo FROM portfolio WHERE visible = 1 ORDER BY sort").all()).results); });
 app.get("/api/policies/:kind", async (c) => { const p = await c.env.DB.prepare("SELECT kind, version, approved_at, body_en, body_si FROM policy_versions WHERE kind = ? ORDER BY approved_at IS NULL, approved_at DESC LIMIT 1").bind(c.req.param("kind")).first(); if (!p) throw new Fail(404, "NOT_FOUND", "Not found."); c.header("Cache-Control", "public, max-age=60"); return c.json(p); });
 
 app.get("/api/account", async (c) => {

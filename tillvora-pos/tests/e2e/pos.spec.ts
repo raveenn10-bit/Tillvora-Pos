@@ -248,7 +248,7 @@ test("purchases raise stock and what we owe", async () => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await nav("Purchases");
   await page.getByRole("button", { name: "Receive goods" }).click();
-  await dlg().getByLabel("Supplier", { exact: true }).selectOption({ label: "Lanka Traders" });
+  await dlg().getByRole("combobox", { name: "Supplier" }).selectOption({ label: "Lanka Traders" });
   await dlg().getByLabel("Find product").fill("samba");
   await dlg().getByRole("button", { name: /White Samba Rice/ }).click();
   await dlg().getByLabel("Qty").fill("25");

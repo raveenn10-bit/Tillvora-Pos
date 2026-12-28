@@ -25,33 +25,47 @@ test.beforeAll(async () => {
 test.afterAll(() => { bridge?.kill(); if (dir) rmSync(dir, { recursive: true, force: true }); });
 
 test("every public page renders without scripts, errors or sideways scrolling", async ({ browser, page }) => {
+  test.setTimeout(240_000);
   watch(page);
-  const paths = ["/", "/features", "/pricing", "/demo", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
+  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const p of paths) {
     await plain.goto(p); await expect(plain.locator("h1"), p).toHaveCount(1); expect(await plain.title()).toBeTruthy();
-    for (const w of [360, 1366]) { await page.setViewportSize({ width: w, height: 800 }); await page.goto(p); await page.waitForLoadState("networkidle"); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${p} at ${w}`).toBeLessThanOrEqual(0); }
+    for (const w of p === "/" || p === "/si" || p === "/pricing" || p === "/demo" ? [320, 375, 390, 430, 768, 1024, 1440, 1920] : [360, 1366]) { await page.setViewportSize({ width: w, height: 800 }); await page.goto(p); await page.waitForLoadState("networkidle"); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${p} at ${w}`).toBeLessThanOrEqual(0); }
   }
   expect(await page.locator("html").getAttribute("lang")).toBe("si");
   const r = await page.goto("/nothing-here"); expect(r!.status()).toBe(404);
   expect((await page.request.get("/")).headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   await page.setViewportSize({ width: 1366, height: 800 }); await page.goto("/"); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/home.png` });
-  await page.goto("/pricing"); await expect(page.getByText("25,000.00")).toBeVisible(); await page.screenshot({ path: `${SHOTS}/pricing.png` });
+  await page.goto("/pricing"); await expect(page.getByText("25,000.00").first()).toBeVisible(); await page.screenshot({ path: `${SHOTS}/pricing.png` });
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/si"); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/home-si-mobile.png` });
   expect(problems).toEqual([]);
 });
 
 test("the demonstration counter adds up", async ({ page }) => {
   await page.goto("/demo");
-  await page.getByLabel("More White Samba rice").click(); await page.getByLabel("More Soap").click();
+  await page.getByLabel("More White Samba rice").click(); await page.getByRole("button", { name: "Add Soap" }).click();
   await expect(page.locator(".till .receipt .big")).toContainText("240.50");
-  await page.getByRole("button", { name: "Take payment and print" }).click(); await expect(page.getByText("Come again!")).toBeVisible();
-  await page.getByLabel("Kind of shop").selectOption("paint"); await expect(page.locator(".till .receipt .big")).toContainText("800.00");
+  await page.getByLabel("Discount").selectOption("10"); await expect(page.getByTestId("demo-total")).toHaveText("216.45");
+  const save = page.getByRole("button", { name: "Save and print" }); await page.getByLabel("Cash given").fill("200"); await expect(save).toBeDisabled(); await page.getByLabel("Cash given").fill("500"); await save.click();
+  await expect(page.getByTestId("demo-change")).toHaveText("283.55"); await expect(page.getByText("Come again!").first()).toBeVisible();
+  await page.getByRole("button", { name: "New bill" }).click(); await page.getByLabel("Find a product").fill("soap"); await page.getByLabel("Find a product").press("Enter"); await expect(page.getByTestId("demo-total")).toHaveText("180.50");
+  await page.getByRole("button", { name: "Paint", exact: true }).click(); await expect(page.locator(".till .receipt .big")).toContainText("800.00");
+});
+
+test("industries menu, gallery and picture zoom work from the keyboard", async ({ page }) => {
+  await page.goto("/"); const b = page.getByRole("button", { name: "Industries" }); await page.waitForLoadState("networkidle"); await b.focus(); await page.keyboard.press("Enter"); await expect(page.locator("#mega")).toBeVisible(); await expect(page.locator("#mega a")).toHaveCount(10); await page.keyboard.press("Escape"); await expect(page.locator("#mega")).toBeHidden(); await expect(b).toBeFocused();
+  await page.getByRole("button", { name: "Money", exact: true }).click(); await page.getByRole("button", { name: /^Profit report/ }).click(); await page.locator(".gal-main .win-b").click(); await expect(page.getByRole("dialog")).toBeVisible(); await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole("button", { name: "Menu" }).click(); await page.getByRole("button", { name: "Industries" }).click(); await page.locator("#mega a").first().click(); await expect(page).toHaveURL(/business\/grocery/);
+  // every link and picture on the main pages exists; projects without the client's consent are not public
+  const seen = new Set<string>(); for (const p of ["/", "/si", "/features", "/pricing", "/business/paint"]) { await page.goto(p); for (const u of await page.evaluate(() => [...[...document.querySelectorAll<HTMLAnchorElement>("a[href^='/']")].map((a) => a.pathname), ...[...document.querySelectorAll("img, source")].flatMap((i) => (i.getAttribute("srcset") ?? i.getAttribute("src") ?? "").split(",").map((x) => x.trim().split(" ")[0]))])) seen.add(u); }
+  for (const u of seen) if (u) expect((await page.request.get(u)).status(), u).toBe(200);
+  expect(await (await page.request.get("/api/portfolio")).json()).toEqual([]);
 });
 
 test("buy, download, activate the real desktop engine online and offline, transfer", async ({ page }) => {
   watch(page);
-  await page.goto("/pricing"); await page.getByRole("link", { name: "Buy Professional" }).click();
+  await page.goto("/pricing"); await page.getByRole("link", { name: "Test checkout for Professional" }).click();
   await expect(page.getByTestId("total")).toHaveText("25,000.00");
   await page.getByLabel("Discount code").fill("nope"); await page.getByRole("button", { name: "Apply" }).click(); await expect(page.getByRole("alert")).toBeVisible();
   await page.getByLabel("Discount code").fill("welcome10"); await page.getByRole("button", { name: "Apply" }).click(); await expect(page.getByTestId("total")).toHaveText("22,500.00");

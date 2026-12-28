@@ -3,6 +3,7 @@ import { api, money, saveFile, useApi } from "./api";
 import type { Cat } from "./site";
 
 const q = (k: string) => (typeof location === "undefined" ? null : new URLSearchParams(location.search).get(k));
+export const Now: React.FC<{ at: number }> = ({ at }) => <ol className="now" aria-label="Steps">{["Your details", "Pay on Payments.lk", "Download and activate"].map((t, i) => <li key={t} className={i < at ? "ok" : ""} aria-current={i === at ? "step" : undefined}>{t}</li>)}</ol>;
 export const Checkout: React.FC = () => {
   const { data, error } = useApi<Cat>("/api/catalog");
   const [f, setF] = useState({ edition: "standard", quantity: 1, coupon: "", name: "", email: "", phone: "", company: "", accept: false });
@@ -16,7 +17,7 @@ export const Checkout: React.FC = () => {
     try { const r = await api("POST", "/api/checkout", { edition: f.edition, quantity: f.quantity, ...(f.coupon ? { coupon: f.coupon } : {}), name: f.name, email: f.email, ...(f.phone ? { phone: f.phone } : {}), ...(f.company ? { company: f.company } : {}), locale: document.referrer.includes("/si") ? "si" : "en", clientRequestId: id.current, acceptTerms: true }); location.assign(r.url); } catch (x) { setErr((x as Error).message); id.current = crypto.randomUUID(); setBusy(false); }
   };
   const T = (k: "name" | "email" | "phone" | "company", label: string, p: React.InputHTMLAttributes<HTMLInputElement> = {}) => <label className="field"><span>{label}</span><input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...p} /></label>;
-  return <section className="wrap sec top"><h1>Checkout</h1>
+  return <section className="wrap sec top"><h1>Checkout</h1><Now at={0} />{!data && !error && <p role="status">Loading the packages</p>}
     {data && !data.purchasable && <p className="note">Sales are not open yet.</p>}{error && <p className="note bad" role="alert">{error}</p>}
     {data?.purchasable && <form className="pay" onSubmit={go}><div>
       {err && <p className="note bad" role="alert">{err}</p>}
@@ -53,7 +54,7 @@ export const OrderPage: React.FC = () => {
   if (error) return <section className="wrap sec top narrow"><h1>Your order</h1><p className="note bad" role="alert">{error}</p><a className="btn" href="/account">Sign in</a></section>;
   if (!o) return <section className="wrap sec top narrow"><h1>Your order</h1><p>Checking</p></section>;
   const again = () => api("POST", `/api/orders/${id}/pay`, {}).then((r) => location.assign(r.url), (e) => setErr(e.message));
-  if (o.payment_state !== "paid") return <section className="wrap sec top narrow"><h1>{{ pending: "Waiting for the payment to be confirmed", failed: "The payment did not go through", expired: "The payment page expired", cancelled: "The payment was cancelled" }[o.payment_state as string]}</h1>{err && <p className="note bad" role="alert">{err}</p>}<p role="status">{o.payment_state === "pending" ? (n > 20 ? "This is taking longer than usual. We keep checking and will email you when it is confirmed. Do not pay again if your bank shows the payment." : "This usually takes a few seconds.") : "You have not been charged for this attempt, as far as the payment provider has told us."}</p><button className="btn" onClick={again}>{o.payment_state === "pending" ? "Open the payment page again" : "Try again"}</button><p className="small">Order {o.id}</p></section>;
-  return <section className="wrap sec top narrow"><h1>Payment received</h1>{o.test && <p className="note">Test order. No money was paid.</p>}<p className="lead">TILLVORA POS {o.item}, LKR {money(o.total_cents)}. A sign-in link for later goes to {o.email}.</p>{o.refund_state !== "none" && <p className="note">Refunded: {o.refund_state}.</p>}
+  if (o.payment_state !== "paid") return <section className="wrap sec top narrow"><Now at={1} /><h1>{{ pending: "Waiting for the payment to be confirmed", failed: "The payment did not go through", expired: "The payment page expired", cancelled: "The payment was cancelled" }[o.payment_state as string]}</h1>{err && <p className="note bad" role="alert">{err}</p>}<p role="status">{o.payment_state === "pending" ? (n > 20 ? "This is taking longer than usual. We keep checking and will email you when it is confirmed. Do not pay again if your bank shows the payment." : "This usually takes a few seconds.") : "You have not been charged for this attempt, as far as the payment provider has told us."}</p><button className="btn" onClick={again}>{o.payment_state === "pending" ? "Open the payment page again" : "Try again"}</button><p className="small">Order {o.id}</p></section>;
+  return <section className="wrap sec top narrow"><Now at={2} /><h1>Payment received</h1>{o.test && <p className="note">Test order. No money was paid.</p>}<p className="lead">TILLVORA POS {o.item}, LKR {money(o.total_cents)}. A sign-in link for later goes to {o.email}.</p>{o.refund_state !== "none" && <p className="note">Refunded: {o.refund_state}.</p>}
     <h2>1. Download</h2><Files files={o.files} entitlement={o.licenses[0]?.entitlement_id} /><h2>2. Activate</h2>{o.licenses.map((l: Lic, i: number) => <div key={l.license_id}>{o.licenses.length > 1 && <h3>Licence {i + 1}</h3>}<Activate l={l} /></div>)}<p><a href={`/api/receipts/${o.receipt}`} target="_blank" rel="noopener">Open the receipt</a> to print it or save it as PDF.</p></section>;
 };
