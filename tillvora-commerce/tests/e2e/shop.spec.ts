@@ -27,7 +27,7 @@ test.afterAll(() => { bridge?.kill(); if (dir) rmSync(dir, { recursive: true, fo
 test("every public page renders without scripts, errors or sideways scrolling", async ({ browser, page }) => {
   test.setTimeout(240_000);
   watch(page);
-  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/guide", "/si/guide", "/how-to-buy", "/si/how-to-buy", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
+  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/custom-pos", "/si/custom-pos", "/guide", "/si/guide", "/how-to-buy", "/si/how-to-buy", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const p of paths) {
     await plain.goto(p); await expect(plain.locator("h1"), p).toHaveCount(1); expect(await plain.title()).toBeTruthy();
@@ -40,6 +40,19 @@ test("every public page renders without scripts, errors or sideways scrolling", 
   await page.goto("/pricing"); await expect(page.getByText("25,000.00").first()).toBeVisible(); await page.screenshot({ path: `${SHOTS}/pricing.png` });
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/si"); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/home-si-mobile.png` });
   expect(problems).toEqual([]);
+});
+
+test("the custom POS page shows the demo sign-in and writes the answers into WhatsApp", async ({ page }) => {
+  await page.goto("/custom-pos");
+  await expect(page.locator(".demo-key")).toContainText("admin2026");
+  await expect(page.getByRole("link", { name: "Open the demo" })).toHaveAttribute("href", "https://amarasooriya-stores-pos-demo.vercel.app/");
+  await page.evaluate(() => { window.open = (u) => { document.title = String(u); return null; }; });
+  await page.getByRole("button", { name: "Send on WhatsApp" }).click();
+  expect(await page.title()).not.toContain("wa.me"); // nothing opens while required answers are missing
+  await page.getByLabel("Your name").fill("Test Person"); await page.getByLabel("Phone or WhatsApp number").fill("077 000 0000"); await page.getByLabel("Business name").fill("Test & Shop"); await page.getByLabel("Kind of business").selectOption("Grocery"); await page.getByRole("checkbox", { name: "Credit book" }).check();
+  await page.getByRole("button", { name: "Send on WhatsApp" }).click();
+  const u = new URL(await page.title()); expect(u.origin + u.pathname).toBe("https://wa.me/94770663154"); expect(u.searchParams.get("text")).toMatch(/Test Person[\s\S]*Test & Shop[\s\S]*Grocery[\s\S]*Credit book/);
+  await expect(page.getByRole("status")).toBeVisible();
 });
 
 test("the demonstration counter adds up", async ({ page }) => {
