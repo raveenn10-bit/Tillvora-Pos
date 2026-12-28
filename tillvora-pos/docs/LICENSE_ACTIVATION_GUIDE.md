@@ -23,7 +23,7 @@ The Licence page shows your package, the licence number and the date you activat
 ## Messages
 | Message | What to do |
 |---|---|
-| This activation code is not valid | Get a new code from your account. A code lasts 7 days and works for one computer |
+| This activation code is not valid | Get a new code from your account. A code lasts 7 days . Standard activates 1 computer and Professional up to 3 |
 | Already in use on another computer | Ask for a computer change |
 | The computer's date is wrong | Correct the Windows date and make a new request file |
 

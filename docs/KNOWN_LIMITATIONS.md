@@ -19,7 +19,7 @@
 - Standard and Professional have the same functions. Professional adds setup help.
 
 ## How it works today
-- One computer per shop. Stock is not shared between computers.
+- Standard activates 1 computer and Professional up to 3. Each keeps its own data. Stock is not shared between computers.
 - Card and QR in the shop program are records only.
 - Website receipts are pages that the browser saves as PDF.
 - Refund money is sent from the Payments.lk dashboard, then recorded here.

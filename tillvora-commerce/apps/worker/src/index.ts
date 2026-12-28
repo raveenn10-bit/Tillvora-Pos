@@ -199,7 +199,7 @@ app.get("/llms.txt", async (c) => {
   const d = await priceLines(c.env), u = c.env.APP_URL; c.header("Cache-Control", "public, max-age=3600");
   return c.text(`# TILLVORA POS
 
-> Offline point of sale software for shops in Sri Lanka. It runs on one Windows 10 or 11 computer and does billing, stock, customer credit, purchases, profit reports, labels and receipt printing in Sinhala and English, without the internet. Made by Harsh Apex Digital Solutions, Galle, Sri Lanka.
+> Offline point of sale software for shops in Sri Lanka. It runs on Windows 10 or 11 computers, each with its own data, and does billing, stock, customer credit, purchases, profit reports, labels and receipt printing in Sinhala and English, without the internet. Made by Harsh Apex Digital Solutions, Galle, Sri Lanka.
 
 ## Facts
 - Internet: needed only to buy, download and activate once. Activation also works with a file, so the shop computer can stay offline.

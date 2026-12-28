@@ -3,7 +3,7 @@
 ## 1. Choose a package
 ![The two packages and their prices](buy-price)
 
-Open **Pricing**, compare the two packages and press **Buy**. One licence is for one computer.
+Open **Pricing**, compare the two packages and press **Buy**. Standard is for 1 computer and Professional for up to 3. Each computer keeps its own stock and sales.
 
 ## 2. Your details
 ![The page where you fill in your details](buy-form)
@@ -53,6 +53,8 @@ If Windows says it does not know the publisher, press **More info**, then **Run 
 1. In the program open **Settings**, then **Licence**.
 2. Copy the code from the email into **Activation code**.
 3. Press **Activate online**.
+
+With Professional, repeat this on your second and third computer with the same code. After 7 days get a new code from your account.
 
 Billing now works without internet. If the shop computer has no internet, press **Save request file** and copy the file to a phone. Give it to **Choose request file** in your account and you get a licence file back.
 

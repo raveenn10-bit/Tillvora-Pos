@@ -93,7 +93,7 @@ test("buy, download, activate the real desktop engine online and offline, transf
   // Later, from an emailed sign-in link, using a file for the same computer
   await page.context().clearCookies(); await page.goto("/account"); await page.getByLabel("Email").fill(buyer); await page.getByRole("button", { name: "Email me a link" }).click(); await expect(page.getByRole("status")).toBeVisible();
   await page.goto("about:blank"); await page.goto((await mailTo(buyer)).replace(/^.*\/account/, "/account")); await expect(page.getByRole("heading", { name: "Kamala Silva" })).toBeVisible(); expect(page.url()).not.toContain("token");
-  await expect(page.getByText("1 of 1 computers in use")).toBeVisible(); await page.screenshot({ path: `${SHOTS}/account.png`, fullPage: true });
+  await expect(page.getByText("1 of 3 computers in use")).toBeVisible(); await page.screenshot({ path: `${SHOTS}/account.png`, fullPage: true });
   await page.getByRole("button", { name: "Change computer" }).click(); await page.getByLabel("What happened to the old computer?").fill("Hard disk failed"); await page.getByRole("checkbox").check(); await page.getByRole("button", { name: "Send request" }).click(); await expect(page.getByText("Change requested")).toBeVisible();
 });
 
@@ -127,7 +127,7 @@ test("admin signs in with two factors, approves the change, and the offline file
   const req = join(dir, "a.tillvora-request"); writeFileSync(req, JSON.stringify(await pos("license_request", { label: "Kamala New" })));
   const c = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await c.goto("/account"); await c.getByLabel("Email").fill(buyer); await c.getByRole("button", { name: "Email me a link" }).click(); await expect(c.getByRole("status")).toBeVisible();
   const url = (await mailTo(buyer)).replace(/^.*\/account/, "/account"); await c.goto("about:blank"); await c.goto(url);
-  await expect(c.getByText("0 of 1 computers in use")).toBeVisible();
+  await expect(c.getByText("0 of 3 computers in use")).toBeVisible();
   const [lic] = await Promise.all([c.waitForEvent("download"), c.getByLabel("Choose request file").setInputFiles(req)]); expect(lic.suggestedFilename()).toBe("license.tillvora");
   await pos("license_install", { body: readFileSync(await lic.path(), "utf8") }); expect((await pos("license_status")).state).toBe("ACTIVE");
   expect(problems).toEqual([]);

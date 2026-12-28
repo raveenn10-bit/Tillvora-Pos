@@ -232,7 +232,7 @@ describe("access", () => {
 describe("activation", () => {
   const ready = async (o: object = {}) => { const b = new Browser(), ord = await buy(b, o); await hook(paidEvent(ord)); const s = await licences(b, ord), id = s.licenses[0].license_id; return { b, id, act: (request: unknown) => b.json("POST", "/api/activation/request", { license_id: id, request }) }; };
   it("the last slot goes to one computer; the same computer gets the same licence again", async () => {
-    const { act } = await ready(), d = await Promise.all([1, 2, 3, 4, 5].map(() => device())), r = await Promise.all(d.map(async (x) => act(await x.make())));
+    const { act } = await ready({ edition: "standard" }), d = await Promise.all([1, 2, 3, 4, 5].map(() => device())), r = await Promise.all(d.map(async (x) => act(await x.make())));
     expect(r.filter((x) => x.status === 200)).toHaveLength(1); expect(r.filter((x) => x.body.error?.code === "DEVICE_LIMIT")).toHaveLength(4);
     const i = r.findIndex((x) => x.status === 200); expect((await act(await d[i].make())).body).toEqual(r[i].body); expect(await one("activations")).toBe(1);
   });
@@ -242,12 +242,23 @@ describe("activation", () => {
     expect((await act(await d.make({ major_version: 2 }))).status).toBe(403); expect(await one("activations")).toBe(0);
   });
   it("activation codes are tied to the first computer and expire", async () => {
-    const { b, id } = await ready(), code = (await b.json("POST", `/api/licenses/${id}/activation-code`, {})).body.code, d = await device(), go = async (t: string, r: unknown) => (await new Browser().json("POST", "/api/activation/complete", { token: t, request: r })).status;
+    const { b, id } = await ready({ edition: "standard" }), code = (await b.json("POST", `/api/licenses/${id}/activation-code`, {})).body.code, d = await device(), go = async (t: string, r: unknown) => (await new Browser().json("POST", "/api/activation/complete", { token: t, request: r })).status;
     expect(await go("TLV-AAAAA-AAAAA-AAAAA-AAAAA", await d.make())).toBe(400); expect(await go(code, await d.make())).toBe(200); expect(await go(code.toLowerCase(), await d.make())).toBe(200); expect(await go(code, await (await device()).make())).toBe(400);
     await env.DB.prepare("UPDATE activation_codes SET expires_at = 1").run(); expect(await go(code, await d.make())).toBe(400);
   });
+  it("Professional activates three computers and never a fourth, with one code", async () => {
+    const { b, id, act } = await ready({ edition: "professional" }), code = (await b.json("POST", `/api/licenses/${id}/activation-code`, {})).body.code;
+    const go = async (r: unknown) => (await new Browser().json("POST", "/api/activation/complete", { token: code, request: r })).status, four = await Promise.all([1, 2, 3, 4].map((x) => device(`PC ${x}`)));
+    const got = await Promise.all(four.map(async (d) => go(await d.make()))); expect(got.filter((x) => x === 200)).toHaveLength(3); expect(got.filter((x) => x === 409)).toHaveLength(1);
+    const out = four[got.indexOf(409)]; expect((await act(await out.make())).status).toBe(409); expect(await num(`SELECT COUNT(*) n FROM activations WHERE license_id = '${id}' AND state = 'active'`)).toBe(3);
+    await env.DB.prepare("UPDATE activations SET state = 'released' WHERE license_id = ? AND device_label = ?").bind(id, `PC ${got.indexOf(200) + 1}`).run(); expect((await act(await out.make())).status).toBe(200); expect((await act(await four[got.indexOf(200)].make())).status).toBe(409);
+  });
+  it("a licence sold for one computer stays at one after the package grows", async () => {
+    await env.DB.prepare("UPDATE editions SET max_devices = 1 WHERE id = 'professional'").run(); const b = new Browser(), ord = await buy(b); await env.DB.prepare("UPDATE editions SET max_devices = 3 WHERE id = 'professional'").run();
+    await hook(paidEvent(ord)); expect((await licences(b, ord)).licenses[0].max_devices).toBe(1);
+  });
   it("a computer change needs an admin with a fresh code", async () => {
-    const { id, act } = await ready(), old = await device(), next = await device(); await act(await old.make());
+    const { id, act } = await ready({ edition: "standard" }), old = await device(), next = await device(); await act(await old.make());
     const { b } = await signIn("nimal@example.com"), dev = (await b.json("GET", "/api/account")).body.devices[0], ask = { activation_id: dev.id, reason: "Hard disk failed", confirm: true };
     expect((await b.json("POST", `/api/licenses/${id}/transfer-request`, ask)).status).toBe(200); expect((await b.json("POST", `/api/licenses/${id}/transfer-request`, ask)).status).toBe(409); expect((await act(await next.make())).status).toBe(409);
     const { a, code } = await adminLogin("admin"), t = (await a.json("GET", "/api/admin/licenses")).body.transfers[0];
@@ -394,7 +405,7 @@ describe("email", () => {
     mailDown = true; await env.DB.prepare("UPDATE email_outbox SET state = 'queued', attempts = 7, next_at = 1").run(); await sendMail(env); expect(await num("SELECT COUNT(*) n FROM email_outbox WHERE state = 'dead'")).toBe(1);
   });
   it("emails the licence, and its code activates one computer", async () => {
-    const b = new Browser(), ord = await buy(b); await hook(paidEvent(ord)); const id = (await licences(b, ord)).licenses[0].license_id; await env.DB.prepare("UPDATE email_outbox SET state = 'queued', next_at = 1 WHERE template = 'paid'").run(); mails.length = 0; await sendMail(env); const m = mails.find((x) => x.text.includes(id))!, code = m.text.match(/TLV(-[A-Z0-9]{5}){4}/)![0];
+    const b = new Browser(), ord = await buy(b, { edition: "standard" }); await hook(paidEvent(ord)); const id = (await licences(b, ord)).licenses[0].license_id; await env.DB.prepare("UPDATE email_outbox SET state = 'queued', next_at = 1 WHERE template = 'paid'").run(); mails.length = 0; await sendMail(env); const m = mails.find((x) => x.text.includes(id))!, code = m.text.match(/TLV(-[A-Z0-9]{5}){4}/)![0];
     await env.DB.prepare("UPDATE email_outbox SET state = 'queued', next_at = 1 WHERE template = 'paid'").run(); mails.length = 0; await sendMail(env); expect(mails.find((x) => x.text.includes(id))!.text).toBe(m.text); // a retry is word for word the same
     expect(await num(`SELECT COUNT(*) n FROM email_outbox WHERE data_json LIKE '%${code}%'`)).toBe(0);
     await b.json("POST", `/api/licenses/${id}/activation-code`, {}); // showing another code does not spoil the emailed one

@@ -41,7 +41,7 @@ export async function activate(e: Env, licenseId: string, input: unknown, actor:
       ON CONFLICT(license_id, device_binding) DO UPDATE SET state = 'active', released_at = NULL, issued_at = excluded.issued_at WHERE activations.state = 'released'`).bind(rid("act"), licenseId, r.binding, r.device_label, r.app_version, t),
   ]);
   const a = await e.DB.prepare("SELECT * FROM activations WHERE license_id = ? AND device_binding = ? AND state = 'active'").bind(licenseId, r.binding).first<Row>();
-  if (!a) throw new Fail(409, "DEVICE_LIMIT", "This licence is already in use on another computer. Ask for a computer change in your account.");
+  if (!a) throw new Fail(409, "DEVICE_LIMIT", l.max_devices > 1 ? `This licence is already in use on ${l.max_devices} computers. Ask for a computer change in your account.` : "This licence is already in use on another computer. Ask for a computer change in your account.");
   if (ins.meta.changes) await audit(e, actor, "activated", licenseId, { data: { activation: a.id } }).run();
   const f = await e.DB.prepare("SELECT feature FROM edition_features WHERE edition_id = ? ORDER BY feature").bind(l.edition_id).all<{ feature: string }>();
   const env = await signLicense({ type: "license", schema_version: 1, product_id: "tillvora-pos", license_id: l.id, activation_id: a.id, edition: l.edition_id, features: f.results.map((x) => x.feature), max_major_version: l.max_major_version, updates_until: l.updates_until ?? null, issued_at: a.issued_at, device_binding: r.binding, environment: l.environment }, k.seed, k.keyId);
@@ -54,7 +54,9 @@ export async function redeem(e: Env, code: string, request: unknown) {
   const h = await sha(code.trim().toUpperCase()), t = now();
   const c = await e.DB.prepare("SELECT * FROM activation_codes WHERE code_hash = ? AND expires_at > ?").bind(h, t).first<Row>();
   const r = c && (await openRequest(request));
-  if (!c || !r || (c.used_binding && c.used_binding !== r.binding)) throw new Fail(400, "CODE", "This activation code is not valid. Get a new one from your account.");
+  // A licence for one computer: a used code is finished. For several: the same code serves each one, and activate() below counts the places.
+  const many = !!c && ((await e.DB.prepare("SELECT max_devices FROM licenses WHERE id = ?").bind(c.license_id).first<number>("max_devices")) ?? 1) > 1;
+  if (!c || !r || (c.used_binding && c.used_binding !== r.binding && !many)) throw new Fail(400, "CODE", "This activation code is not valid. Get a new one from your account.");
   const env = await activate(e, c.license_id, request, "activation-code");
   await e.DB.prepare("UPDATE activation_codes SET used_binding = ? WHERE code_hash = ? AND used_binding IS NULL").bind(r.binding, h).run();
   return env;
