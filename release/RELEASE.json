@@ -1,6 +1,6 @@
 {
   "version": "1.1.0",
-  "build": 2,
+  "build": 3,
   "notes": "First release for sale.\nBilling, stock, purchases, customers, suppliers, shifts, reports, labels and backups.\nSinhala and English. Works without internet.",
   "requirements": "64-bit Windows 10 or 11, 4 GB memory, 1 GB free space"
 }

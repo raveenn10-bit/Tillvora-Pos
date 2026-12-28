@@ -187,6 +187,16 @@ app.get("/api/receipts/:id", async (c) => {
   return c.html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Receipt R-${r.number}</title><style>body{font:15px/1.6 Arial,"Noto Sans Sinhala",sans-serif;color:#101c2c;max-width:640px;margin:40px auto;padding:0 20px}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-top:1px solid #d8dee8}.t td{font-weight:700;font-size:18px;border-top:2px solid #101c2c}.n{background:#fff3cd;padding:10px}</style>${o.environment === "test" ? '<p class="n">Test order. No money was paid.</p>' : ""}<h1 style="font-size:22px">Receipt R-${r.number}</h1><p>${seller ? esc(seller) : "Harsh Apex Digital Solutions"}</p><p>${esc(d)}<br>Order ${esc(o.id)}<br>${esc(s.customer.name)}${s.customer.company ? `, ${esc(s.customer.company)}` : ""}<br>${esc(o.email)}</p><table>${L(`TILLVORA POS ${s.name} x ${s.quantity}`, money(o.subtotal_cents))}${o.discount_cents ? L("Discount", `- ${money(o.discount_cents)}`) : ""}${o.tax_cents ? L("Tax", money(o.tax_cents)) : ""}<tr class="t"><td>Paid</td><td style="text-align:right">${money(o.total_cents)}</td></tr></table><p>Payment reference ${esc(pay)}</p><p style="color:#52606d">This is a payment receipt. It is not a tax invoice.</p></html>`);
 });
 app.post("/api/support", async (c) => { await limit(c.env, `support:${c.get("ip")}`, 5, 3600); const b = await input(c, z.object({ email, subject: z.string().trim().min(3).max(120), message: z.string().trim().min(10).max(4000) })); const u = await customer(c).catch(() => null); await c.env.DB.prepare("INSERT INTO support_tickets (id, customer_id, email, subject, message, created_at) VALUES (?,?,?,?,?,?)").bind(rid("tic"), u?.id ?? null, u?.email ?? b.email, b.subject, b.message, now()).run(); return c.json({ ok: true }, 201); });
+/** The guide video. Phones ask for it in pieces, which the static file store does not answer. */
+app.get("/api/media/:f", async (c) => {
+  const f = c.req.param("f"); if (!/^guide-[a-z]{2}\.mp4$/.test(f)) throw new Fail(404, "NOT_FOUND", "Not found.");
+  const r = await c.env.ASSETS.fetch(new URL(`/media/${f}`, c.req.url)); if (!r.ok) throw new Fail(404, "NOT_FOUND", "Not found.");
+  const h: Record<string, string> = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400" }, m = c.req.header("Range")?.match(/^bytes=(\d*)-(\d*)$/);
+  const b = await r.arrayBuffer(), n = b.byteLength; if (!m || (!m[1] && !m[2])) return new Response(b, { headers: { ...h, "Content-Length": String(n) } });
+  const from = m[1] ? Number(m[1]) : Math.max(0, n - Number(m[2])), to = m[1] && m[2] ? Math.min(Number(m[2]), n - 1) : n - 1;
+  if (from >= n || from > to) return new Response(null, { status: 416, headers: { ...h, "Content-Range": `bytes */${n}` } });
+  return new Response(b.slice(from, to + 1), { status: 206, headers: { ...h, "Content-Length": String(to - from + 1), "Content-Range": `bytes ${from}-${to}/${n}` } });
+});
 app.get("/api/health", async (c) => { await c.env.DB.prepare("SELECT 1").first(); return c.json({ ok: true }); });
 
 // Local payment stand-in. Both conditions are required, so it cannot exist on a public address.

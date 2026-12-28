@@ -22,6 +22,9 @@ r = lambda n: small(n) if n < 48 else big.resize((n, n), Image.LANCZOS)
 I = "tillvora-pos/src-tauri/icons/"; P = "tillvora-commerce/apps/storefront/public/"
 r(32).save(I + "32x32.png"); r(128).save(I + "128x128.png"); r(256).save(I + "128x128@2x.png"); r(512).save(I + "icon.png")
 sizes = [16, 24, 32, 48, 64, 128, 256]; ims = [r(n) for n in sizes]; ims[-1].save(I + "icon.ico", sizes=[(n, n) for n in sizes], append_images=ims[:-1])
+# The phone app of the admin: a plain square, and one with room for round masks
+q = cv2.copyMakeBorder(sq, 130, 130, 130, 130, cv2.BORDER_REPLICATE); e = cv2.GaussianBlur(q, (0, 0), 40); m2 = np.zeros(q.shape[:2], np.float32); m2[150:-150, 150:-150] = 1; m2 = cv2.GaussianBlur(m2, (0, 0), 9)[..., None]
+r(192).save(P + "admin-192.png"); r(512).save(P + "admin-512.png"); Image.fromarray((q * m2 + e * (1 - m2)).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(P + "admin-mask-512.png")
 r(256).save("tillvora-pos/public/branding/tillvora-icon.png"); r(192).save(P + "logo.png"); r(32).save(P + "favicon.png"); r(180).save(P + "apple-touch-icon.png")
 clean.crop((0, 300, 1254, 958)).resize((1200, 630), Image.LANCZOS).save(P + "img/og.png")
 clean.crop((150, 300, 1104, 950)).resize((954, 650)).save("brand/tillvora-lockup.png")

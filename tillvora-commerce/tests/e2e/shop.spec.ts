@@ -27,7 +27,7 @@ test.afterAll(() => { bridge?.kill(); if (dir) rmSync(dir, { recursive: true, fo
 test("every public page renders without scripts, errors or sideways scrolling", async ({ browser, page }) => {
   test.setTimeout(240_000);
   watch(page);
-  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
+  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/guide", "/si/guide", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const p of paths) {
     await plain.goto(p); await expect(plain.locator("h1"), p).toHaveCount(1); expect(await plain.title()).toBeTruthy();
@@ -61,6 +61,12 @@ test("industries menu, gallery and picture zoom work from the keyboard", async (
   const seen = new Set<string>(); for (const p of ["/", "/si", "/features", "/pricing", "/business/paint"]) { await page.goto(p); for (const u of await page.evaluate(() => [...[...document.querySelectorAll<HTMLAnchorElement>("a[href^='/']")].map((a) => a.pathname), ...[...document.querySelectorAll("img, source")].flatMap((i) => (i.getAttribute("srcset") ?? i.getAttribute("src") ?? "").split(",").map((x) => x.trim().split(" ")[0]))])) seen.add(u); }
   for (const u of seen) if (u) expect((await page.request.get(u)).status(), u).toBe(200);
   expect(await (await page.request.get("/api/portfolio")).json()).toEqual([]);
+});
+
+test("guide video plays in pieces and the admin can be installed", async ({ page }) => {
+  const g = (r: string) => page.request.get("/api/media/guide-si.mp4", { headers: { Range: r } }), a = await g("bytes=0-99"); expect([a.status(), (await a.body()).length]).toEqual([206, 100]); expect((await g("bytes=999999999-")).status()).toBe(416); expect((await page.request.get("/api/media/other.mp4")).status()).toBe(404);
+  const m = await (await page.request.get("/admin.webmanifest")).json(); expect(m.scope).toBe("/admin"); for (const i of m.icons) expect((await page.request.get(i.src)).status()).toBe(200);
+  await page.goto("/admin"); await expect(page.locator('link[rel="manifest"]')).toHaveCount(1); await expect(page.locator(".panel.app")).toBeVisible(); await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname))).toEqual(["/admin"]);
 });
 
 test("buy, download, activate the real desktop engine online and offline, transfer", async ({ page }) => {
