@@ -623,6 +623,11 @@ fn shifts_hold_quotes_deliveries_and_import() {
     assert_eq!(t.ok("delivery_create", dn(1))["is_partial"], 0);
     let z = t.ok("shift_close", json!({"denominations": {"100": 1, "20": 1, "10": 1}}));
     assert_eq!((z["expected_cash_cents"].as_i64(), z["discrepancy_cents"].as_i64()), (Some(14_000), Some(-1_000)));
+    let rep = t.ok("shift_report", json!({"id": z["id"]}));
+    assert_eq!((rep["sales"]["invoices"].as_i64(), rep["sales"]["net_cents"].as_i64(), rep["voided"].as_i64()), (Some(1), Some(4_000), Some(0)));
+    assert_eq!((rep["payments"][0]["method"].as_str(), rep["payments"][0]["amount_cents"].as_i64()), (Some("CASH"), Some(4_000)));
+    assert_eq!(rep["moves"].as_array().unwrap().iter().map(|m| m["amount_cents"].as_i64().unwrap()).sum::<i64>(), 14_000);
+    assert_eq!(t.err("shift_report", json!({"id": 999})).0, "VALIDATION");
     use base64::Engine;
     let imp = |csv: &str, commit: bool| t.ok("product_import", json!({"file": "a.csv", "commit": commit, "data": base64::engine::general_purpose::STANDARD.encode(csv)}));
     let good = "code,name,unit,retail_price,cost,opening_stock,name_si\nA1,Sugar,kg,\"1,250.50\",1100,12.5,සීනි\nA2,Soap,pcs,120,90,5,\n";
@@ -633,6 +638,24 @@ fn shifts_hold_quotes_deliveries_and_import() {
     assert_eq!(imp(good, true)["committed"], true);
     assert_eq!(t.num("SELECT retail_price_cents FROM products WHERE product_code = 'A1'"), 125_050);
     t.reconcile();
+}
+
+#[test]
+fn quick_items_put_best_sellers_first_and_filter_by_category() {
+    let t = T::new();
+    let a = t.product("PCS", 1_000, 10 * M, json!({"name": "Aaa", "category": "Soap"}));
+    let b = t.product("PCS", 1_000, 10 * M, json!({"name": "Bbb", "category": "Rice"}));
+    t.ok("sale_finalize", sale(vec![line(b, t.unit("PCS"), M)], cash(1_000)));
+    let ids = |v: &Value| v["items"].as_array().unwrap().iter().map(|p| p["id"].as_i64().unwrap()).collect::<Vec<_>>();
+    let top = t.ok("product_list", json!({"filter": "top"}));
+    assert_eq!(ids(&top), vec![b, a]);
+    assert_eq!(top["categories"], json!([{"name": "Rice"}, {"name": "Soap"}]));
+    assert_eq!(ids(&t.ok("product_list", json!({}))), vec![a, b], "the normal list stays in name order");
+    let soap = t.ok("product_list", json!({"filter": "top", "category": "Soap"}));
+    assert_eq!((ids(&soap), soap["total"].as_i64()), (vec![a], Some(1)));
+    t.cashier();
+    let other = t.num("SELECT COALESCE(MAX(id), 0) FROM cashier_shifts") + 1;
+    assert_eq!(t.err("shift_report", json!({"id": other})).0, "VALIDATION");
 }
 
 #[test]

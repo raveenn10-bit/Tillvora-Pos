@@ -14,7 +14,7 @@ export const Field: React.FC<{ label: string; hint?: string; className?: string;
   <label className={`block ${className}`}>
     <span className="block mb-1 text-xs font-medium text-slate-600 dark:text-slate-300">{t(label)}</span>
     {children}
-    {hint && <span className="block mt-1 text-[11px] text-slate-500 dark:text-slate-400">{hint}</span>}
+    {hint && <span className="block mt-1 text-tiny text-slate-500 dark:text-slate-400">{hint}</span>}
   </label>
 );
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className = "", ...p }, r) => <input ref={r} className={`input ${className}`} {...p} />);

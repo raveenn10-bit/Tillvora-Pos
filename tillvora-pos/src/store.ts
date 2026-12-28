@@ -5,15 +5,17 @@ import { setLang, type Lang } from "@/i18n";
 export type Screen = "pos" | "sales" | "documents" | "inventory" | "services" | "purchases" | "customers" | "suppliers" | "shifts" | "repairs" | "dashboard" | "reports" | "printing" | "backup" | "settings";
 interface Toast { id: number; text: string; bad?: boolean }
 interface State {
-  boot: Row | null; config: Row | null; screen: Screen; lang: Lang; theme: "light" | "dark"; full: boolean; toasts: Toast[];
+  boot: Row | null; config: Row | null; screen: Screen; lang: Lang; theme: "light" | "dark"; full: boolean; size: number; toasts: Toast[];
   revising: Row | null; quoteToBill: Row | null;
   loadBoot: () => Promise<void>; loadConfig: () => Promise<void>; setConfig: (c: Row) => void; signOut: () => void;
   go: (s: Screen) => void; set: (p: Partial<State>) => void; toast: (text: string, bad?: boolean) => void;
   can: (p: string) => boolean; has: (f: string) => boolean;
 }
 let n = 0;
+export const SIZES = [0.9, 1, 1.12, 1.25];
+const savedSize = () => { let v = 1; try { v = Number(localStorage.getItem("tillvora-size")) || 1; } catch { /* the size is only a convenience */ } document.documentElement.style.setProperty("--ui", String(v)); return v; };
 export const useApp = create<State>((set, get) => ({
-  boot: null, config: null, screen: "pos", lang: "en", theme: "light", full: false, toasts: [], revising: null, quoteToBill: null,
+  boot: null, config: null, screen: "pos", lang: "en", theme: "light", full: false, size: savedSize(), toasts: [], revising: null, quoteToBill: null,
   loadBoot: async () => {
     const boot = await call("boot");
     if (boot.language) { setLang(boot.language); set({ lang: boot.language }); }
@@ -31,7 +33,7 @@ export const useApp = create<State>((set, get) => ({
   },
   signOut: () => set({ config: null, revising: null, quoteToBill: null, full: false }),
   go: (screen) => set({ screen }),
-  set: (p) => { if (p.lang) setLang(p.lang); if (p.theme) document.documentElement.classList.toggle("dark", p.theme === "dark"); set(p); },
+  set: (p) => { if (p.size) { document.documentElement.style.setProperty("--ui", String(p.size)); try { localStorage.setItem("tillvora-size", String(p.size)); } catch { /* kept for this session only */ } } if (p.lang) setLang(p.lang); if (p.theme) document.documentElement.classList.toggle("dark", p.theme === "dark"); set(p); },
   toast: (text, bad) => {
     const id = ++n;
     set({ toasts: [...get().toasts.slice(-3), { id, text, bad }] });

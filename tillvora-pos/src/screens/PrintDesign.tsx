@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import { useApp } from "@/store";
 import { call, inTauri, type Row } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { ean13, money, validEan13 } from "@/lib/units";
 import { Btn, Check, Field, Input, Note, Page, Select, Tabs, useAction, useLoad } from "@/ui";
-import { activeTemplate, bits, fontsReady, invoice, output, printDialog } from "@/lib/print";
+import { CircleCheck } from "lucide-react";
+import { ACCENTS, activeTemplate, bits, fontsReady, invoice, LANGS, output, printDialog, styleNames, templateFor, type Template } from "@/lib/print";
 import { Preview } from "./Receipt";
 
 /** Sample figures for the design preview only; marked as a sample on the page. */
-const SAMPLE = { id: 0, invoice_number: "SAMPLE-000000", created_at: "2026-12-28 06:45:00", cashier_name: "Sample", customer_name: null, status: "COMPLETED", pricing_mode: "RETAIL", tax_inclusive: 0, subtotal_cents: 110_000, line_discount_cents: 5_000, invoice_discount_cents: 0, tax_cents: 0, extra_charges_cents: 0, net_total_cents: 105_000, change_cents: 95_000, notes: null, returns: [], payments: [{ payment_method: "CASH", amount_cents: 105_000, tendered_cents: 200_000 }], items: [{ description: "Sample item one", name_si: "උදාහරණ භාණ්ඩය", qty_micro: 2_000_000, unit_symbol: "pcs", unit_price_cents: 50_000, discount_cents: 5_000, tax_cents: 0, line_total_cents: 95_000 }, { description: "Sample item two", name_si: "දෙවන උදාහරණය", qty_micro: 250_000, unit_symbol: "kg", unit_price_cents: 40_000, discount_cents: 0, tax_cents: 0, line_total_cents: 10_000 }] };
+const I = (description: string, name_si: string, q: number, unit_symbol: string, price: number, disc: number) => ({ description, name_si, qty_micro: q * 1e6, unit_symbol, unit_price_cents: price, discount_cents: disc, tax_cents: 0, line_total_cents: Math.round(q * price) - disc });
+const ITEMS = [I("Samba rice", "සම්බා සහල්", 5, "kg", 24_000, 5_000), I("Milk powder 400 g", "කිරිපිටි 400 g", 1, "pcs", 109_000, 0), I("White sugar", "සුදු සීනි", 1.5, "kg", 27_000, 1_500), I("Bath soap", "සබන්", 3, "pcs", 13_500, 1_500), I("Coconut oil 1 L", "පොල්තෙල් 1 L", 1, "pcs", 98_000, 3_000)];
+const SUM = ITEMS.reduce((a, i) => a + i.line_total_cents, 0), CUT = ITEMS.reduce((a, i) => a + i.discount_cents, 0);
+const SAMPLE = { id: 0, invoice_number: "SAMPLE-000000", created_at: "2026-12-28 06:45:00", cashier_name: "Sample", customer_name: "Sample Customer", customer_phone: "077 000 0000", status: "COMPLETED", pricing_mode: "RETAIL", tax_inclusive: 0, subtotal_cents: SUM + CUT, line_discount_cents: CUT, invoice_discount_cents: 0, tax_cents: 0, extra_charges_cents: 0, net_total_cents: SUM, change_cents: 500_000 - SUM, notes: null, returns: [], payments: [{ payment_method: "CASH", amount_cents: SUM, tendered_cents: 500_000 }], items: ITEMS };
 
 export const PrintDesign: React.FC = () => {
   const { can } = useApp();
@@ -17,22 +21,36 @@ export const PrintDesign: React.FC = () => {
   return <Page title="Print design"><Tabs value={tab} onChange={setTab} tabs={[...(can("settings.manage") ? [["r", "Receipt"] as [string, string]] : []), ["b", "Barcode labels"]]} />{tab === "r" ? <ReceiptDesign /> : <Labels />}</Page>;
 };
 
+const Thumb: React.FC<{ tpl: Template; on: boolean; name: string; pick: () => void }> = ({ tpl, on, name, pick }) => {
+  const { config } = useApp(), ref = useRef<HTMLDivElement>(null), key = JSON.stringify(tpl);
+  useEffect(() => { let live = true; const h = setTimeout(() => void invoice(SAMPLE, config!, tpl).then((p) => { if (live && ref.current) { p[0].style.width = "100%"; ref.current.replaceChildren(p[0]); } }), 60); return () => { live = false; clearTimeout(h); }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [key, config]);
+  return <button type="button" aria-pressed={on} onClick={pick} className={`rounded-md border-2 p-2 text-left bg-white dark:bg-slate-900 ${on ? "border-blue-600" : "border-slate-200 dark:border-slate-700 hover:border-blue-400"}`}><div ref={ref} aria-hidden="true" className="h-44 overflow-hidden bg-white border border-slate-200" /><span className="flex items-center justify-between mt-1.5 text-xs font-semibold">{t(name)}{on && <CircleCheck className="w-4 h-4 text-blue-600" />}</span></button>;
+};
 const ReceiptDesign: React.FC = () => {
   const { config, setConfig } = useApp();
   const [tpl, setTpl] = useState(() => activeTemplate(config!));
   const [pages, setPages] = useState<HTMLCanvasElement[] | null>(null);
   const act = useAction();
-  const c = (p: Row) => setTpl({ ...tpl, config: { ...tpl.config, ...p } });
+  const c = (p: Partial<Template["config"]>) => setTpl({ ...tpl, config: { ...tpl.config, ...p } });
+  const sheetPaper = !tpl.paper_format.startsWith("THERMAL"), x = tpl.config;
   useEffect(() => { let on = true; const h = setTimeout(() => void invoice(SAMPLE, config!, tpl).then((p) => on && setPages(p)), 120); return () => { on = false; clearTimeout(h); }; }, [tpl, config]);
-  return <div className="flex flex-col md:flex-row gap-4">
-    <div className="panel p-4 w-full md:w-72 space-y-3 shrink-0 self-start">
-      <Field label="Paper"><Select value={tpl.paper_format} onChange={(e) => setTpl({ ...tpl, paper_format: e.target.value })}><option value="THERMAL_58MM">58 mm</option><option value="THERMAL_80MM">80 mm</option><option value="A5">A5</option><option value="A4">A4</option></Select></Field>
-      <Field label={`Text size (${tpl.config.fontScale}%)`}><input type="range" className="w-full accent-blue-600" min={80} max={130} step={5} value={tpl.config.fontScale} onChange={(e) => c({ fontScale: Number(e.target.value) })} /></Field>
-      <div><Check label="Store logo" checked={tpl.config.showLogo} onChange={(v) => c({ showLogo: v })} /><Check label="Invoice barcode" checked={tpl.config.showBarcode} onChange={(v) => c({ showBarcode: v })} /><Check label="English and Sinhala together" checked={tpl.config.bilingual} onChange={(v) => c({ bilingual: v })} /></div>
-      <Field label="Closing line"><Input value={tpl.config.footer} onChange={(e) => c({ footer: e.target.value })} /></Field><Field label="Closing line in Sinhala"><Input value={tpl.config.footerSi} onChange={(e) => c({ footerSi: e.target.value })} /></Field>
-      <div className="flex gap-2"><Btn busy={act.busy} onClick={() => act.run(async () => output(await invoice(SAMPLE, config!, tpl), tpl.paper_format, config!), "Test page sent.")}>{t("Test print")}</Btn><Btn kind="primary" busy={act.busy} onClick={() => act.run(async () => setConfig(await call("template_save", { kind: "invoice", template: { name: "Default", ...tpl } })), "Saved.")}>{t("Save")}</Btn></div>
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-end gap-3">
+      <Field label="Paper" className="w-40"><Select value={tpl.paper_format} onChange={(e) => setTpl(templateFor(config!, e.target.value))}><option value="THERMAL_58MM">58 mm</option><option value="THERMAL_80MM">80 mm</option><option value="A5">A5</option><option value="A4">A4</option></Select></Field>
+      <div role="group" aria-label="Bill language" className="flex gap-1">{LANGS.map(([k, l]) => <Btn key={k} aria-pressed={x.lang === k} kind={x.lang === k ? "primary" : "plain"} onClick={() => c({ lang: k })}>{l}</Btn>)}</div>
+      <div className="ml-auto flex gap-2"><Btn busy={act.busy} onClick={() => act.run(async () => output(await invoice(SAMPLE, config!, tpl), tpl.paper_format, config!), "Test page sent.")}>{t("Test print")}</Btn><Btn kind="primary" busy={act.busy} onClick={() => act.run(async () => setConfig(await call("template_save", { kind: "invoice", template: { name: "Default", ...tpl } })), "Saved.")}>{t("Save this design")}</Btn></div>
     </div>
-    <div className="flex-1 bg-slate-200 dark:bg-slate-950 rounded p-4 overflow-auto"><p className="text-center text-xs mb-2 text-slate-600 dark:text-slate-400">Sample. Real receipts use the saved invoice.</p><Preview pages={pages} width={{ THERMAL_58MM: 260, THERMAL_80MM: 340, A5: 480, A4: 620 }[tpl.paper_format]} /></div>
+    <div className="grid grid-cols-3 gap-3 max-w-3xl">{styleNames(tpl.paper_format).map(([k, l]) => <Thumb key={k} name={l} on={x.style === k} pick={() => c({ style: k })} tpl={{ ...tpl, config: { ...x, style: k } }} />)}</div>
+    <div className="flex flex-col md:flex-row gap-4">
+      <div className="panel p-4 w-full md:w-80 space-y-3 shrink-0 self-start">
+        {sheetPaper && x.style !== "classic" && <Field label="Colour"><div className="flex gap-2">{ACCENTS.map(([v, n]) => <button key={v} type="button" aria-label={n} aria-pressed={x.accent === v} onClick={() => c({ accent: v })} style={{ background: v }} className={`w-9 h-9 rounded-full ring-offset-2 ${x.accent === v ? "ring-2 ring-blue-600" : ""}`} />)}</div></Field>}
+        <Field label={`${t("Text size")} (${x.fontScale}%)`}><input type="range" className="w-full accent-blue-600" min={80} max={130} step={5} value={x.fontScale} onChange={(e) => c({ fontScale: Number(e.target.value) })} /></Field>
+        <div><Check label="Store logo" checked={x.showLogo} onChange={(v) => c({ showLogo: v })} /><Check label="Invoice barcode" checked={x.showBarcode} onChange={(v) => c({ showBarcode: v })} /><Check label="TILLVORA line at the bottom" checked={x.showCredit} onChange={(v) => c({ showCredit: v })} /></div>
+        <Field label="Closing line"><Input value={x.footer} onChange={(e) => c({ footer: e.target.value })} /></Field><Field label="Closing line in Sinhala"><Input value={x.footerSi} onChange={(e) => c({ footerSi: e.target.value })} /></Field>
+        <Field label="Terms on the bill" hint={t("For example: exchange within 3 days with this bill.")}><textarea className="input" rows={3} maxLength={600} value={x.terms} onChange={(e) => c({ terms: e.target.value })} /></Field>
+      </div>
+      <div className="flex-1 bg-slate-200 dark:bg-slate-950 rounded p-4 overflow-auto"><p className="text-center text-xs mb-2 text-slate-600 dark:text-slate-400">{t("Sample. Real receipts use the saved invoice.")}</p><Preview pages={pages} width={{ THERMAL_58MM: 290, THERMAL_80MM: 400, A5: 560, A4: 720 }[tpl.paper_format]} /></div>
+    </div>
   </div>;
 };
 

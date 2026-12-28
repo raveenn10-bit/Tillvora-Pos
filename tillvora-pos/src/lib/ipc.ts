@@ -32,6 +32,14 @@ export async function call<T = Row>(cmd: string, args: Row = {}): Promise<T> {
   }
 }
 
+/** Opens WhatsApp with a message ready to send. Sri Lankan numbers such as 077 123 4567 become 94771234567. */
+export async function whatsapp(phone: string, text: string): Promise<void> {
+  const d = phone.replace(/\D/g, ""), to = d.startsWith("0") ? `94${d.slice(1)}` : d.length === 9 ? `94${d}` : d;
+  if (to.length < 10 || to.length > 15) throw new AppError("VALIDATION", "Check the phone number");
+  const body = encodeURIComponent(text);
+  if (inTauri()) { try { await invoke("open_whatsapp", { phone: to, text: body }); } catch (e) { throw new AppError("WHATSAPP", (e as { message?: string }).message ?? String(e)); } }
+  else window.open(`https://wa.me/${to}?text=${body}`, "_blank");
+}
 export async function pickFile(name: string, extensions: string[]): Promise<string | null> {
   if (inTauri()) return (await open({ multiple: false, directory: false, filters: [{ name, extensions }] })) as string | null;
   return window.prompt(`Path to ${name}`);

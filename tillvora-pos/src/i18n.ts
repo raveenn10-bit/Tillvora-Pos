@@ -1,5 +1,5 @@
 export type Lang = "en" | "si";
-let lang: Lang = "en";
+export let lang: Lang = "en";
 export const setLang = (l: Lang) => { lang = l; document.documentElement.lang = l; };
 /** The English text is the key. Text without a Sinhala entry is shown in English. */
 export const t = (s: string): string => (lang === "si" ? SI[s] ?? s : s);
@@ -21,4 +21,9 @@ const SI: Record<string, string> = {
   "Receipt": "රිසිට්පත", "Barcode labels": "බාර්කෝඩ් ලේබල්", "Test print": "පරීක්ෂණ මුද්‍රණය", "Back up now": "දැන් උපස්ථ කරන්න", "Restore": "ප්‍රතිසාධනය", "Choose backup file": "උපස්ථ ගොනුව තෝරන්න", "Business": "ව්‍යාපාරය", "Modules": "මොඩියුල", "Users": "පරිශීලකයන්", "Printers": "මුද්‍රණ යන්ත්‍ර", "Licence": "බලපත්‍රය", "Rules": "නීති",
   "Business type": "ව්‍යාපාර වර්ගය", "Store name": "වෙළඳසැලේ නම", "Your store": "ඔබේ වෙළඳසැල", "Administrator": "පරිපාලක", "Finish": "අවසන්", "Create store": "වෙළඳසැල සාදන්න", "Open TILLVORA POS": "TILLVORA POS විවෘත කරන්න", "Welcome": "සාදරයෙන් පිළිගනිමු", "Restore from a backup": "උපස්ථයකින් ප්‍රතිසාධනය කරන්න",
   "Cashier:": "අයකැමි:", "Invoice:": "ඉන්වොයිසිය:", "Thank you. Come again!": "ස්තූතියි! නැවත පැමිණෙන්න.", "DUPLICATE": "පිටපත", "TOTAL": "මුළු එකතුව", "You saved": "ඔබට ඉතිරි වූ මුදල", "Quotation": "මිල ගණන", "Delivery note": "බෙදාහැරීම් පත්‍රය", "Pages": "පිටු", "Copies": "පිටපත්", "Paper": "කඩදාසිය", "Colour": "වර්ණ", "Black & white": "කළු සුදු", "Sides": "පැති", "One side": "එක් පැත්ත", "Both sides": "දෙපැත්ත", "Service": "සේවාව", "Add to bill": "බිල්පතට එක් කරන්න", "Notes": "සටහන්", "Yes": "ඔව්", "No": "නැත",
+  "Text size": "අකුරු ප්‍රමාණය", "Quick items": "ඉක්මන් භාණ්ඩ", "Most sold": "වැඩිපුර විකිණෙන", "Last bill": "අවසන් බිල", "No bills yet.": "තාම බිල් නැත.", "Bill design": "බිලේ මෝස්තරය", "Colour band": "වර්ණ තීරුව", "Full grid": "සම්පූර්ණ කොටු", "Clean": "සරල පිරිසිදු", "Grocery": "සිල්ලර කඩ", "Supermarket": "සුපිරි වෙළඳසැල", "Simple": "සරල", 
+  "Save this design": "මේ මෝස්තරය සුරකින්න", "TILLVORA line at the bottom": "පහළ TILLVORA පේළිය", "Terms on the bill": "බිලේ කොන්දේසි", "For example: exchange within 3 days with this bill.": "උදා: මේ බිල සමඟ දින 3ක් ඇතුළත මාරු කරගත හැක.", "Sample. Real receipts use the saved invoice.": "සාම්පලයකි. නියම බිල්වල සුරැකි විස්තර යෙදේ.",
+  "Send the bill on WhatsApp": "බිල WhatsApp කරන්න", "Open WhatsApp": "WhatsApp අරින්න", "WhatsApp opens with the bill written in it. Press send there. This needs internet.": "බිලේ විස්තර එක්ක WhatsApp ඇරෙයි. එතන Send ඔබන්න. මේකට internet ඕනේ.",
+  "Shift report": "මුර වාර්තාව", "Shift report (X)": "මුර වාර්තාව (X)", "Shift report (Z)": "මුර වාර්තාව (Z)", "Print shift report": "මුර වාර්තාව මුද්‍රණය", "Closed": "වැසූ වේලාව", "Cancelled bills": "අවලංගු බිල්", "Discounts given": "දුන් වට්ටම්", "Cash sales": "මුදල් විකුණුම්",
+  "Sales today": "අද විකුණුම්", "Profit today": "අද ලාභය", "Bills today": "අද බිල්", "Yesterday": "ඊයේ", "Average bill": "සාමාන්‍ය බිල", "Open quotations": "විවෘත මිල ගණන්", "Sales in the last 14 days": "පසුගිය දින 14 විකුණුම්", "How today's bills were paid": "අද බිල් ගෙවූ ආකාරය", "Bills": "බිල්", "Best sellers, last 30 days": "දින 30ක වැඩිම විකුණුම්", "Latest bills": "අලුත්ම බිල්", "Order these soon": "ඉක්මනින් ඇණවුම් කරන්න", "Nothing is low.": "අඩු භාණ්ඩ නැත.", "See all": "සියල්ල", "New bill": "අලුත් බිලක්",
 };

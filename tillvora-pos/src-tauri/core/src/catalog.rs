@@ -257,6 +257,7 @@ pub fn get(conn: &Connection, biz: i64, id: i64) -> AppResult<Value> {
 #[serde(default)]
 pub struct ListIn {
     pub query: String,
+    pub category: String,
     pub filter: String,
     pub offset: i64,
     pub limit: i64,
@@ -273,14 +274,22 @@ pub fn list(ctx: &Ctx, q: ListIn) -> AppResult<Value> {
     };
     let limit = if q.limit <= 0 { 50 } else { q.limit.min(200) };
     let cond = format!(
-        "WHERE p.business_id = ?2 AND (p.is_active = 1 OR ?4 = 1) {extra} AND (p.name LIKE ?3 OR p.product_code LIKE ?3 OR COALESCE(p.name_si,'') LIKE ?3 OR COALESCE(p.generic_name,'') LIKE ?3
+        "WHERE p.business_id = ?2 AND (p.is_active = 1 OR ?4 = 1) {extra} AND (?5 = '' OR EXISTS (SELECT 1 FROM categories k WHERE k.id = p.category_id AND k.name = ?5)) AND (p.name LIKE ?3 OR p.product_code LIKE ?3 OR COALESCE(p.name_si,'') LIKE ?3 OR COALESCE(p.generic_name,'') LIKE ?3
            OR COALESCE(p.paint_color_code,'') LIKE ?3 OR COALESCE(p.manufacturer_code,'') LIKE ?3 OR EXISTS (SELECT 1 FROM product_barcodes x WHERE x.product_id = p.id AND x.barcode LIKE ?3))"
     );
-    let args = params![today(c), ctx.me.business_id, like, q.include_inactive as i64];
+    let args = params![today(c), ctx.me.business_id, like, q.include_inactive as i64, q.category.trim()];
+    // "top" puts what sold in the last 30 days first, for the tiles on the billing screen
+    let top = q.filter == "top";
+    let (join, order) = if top {
+        ("LEFT JOIN (SELECT i.product_id AS pid, COUNT(*) AS n FROM sales s JOIN sale_items i ON i.sale_id = s.id WHERE s.business_id = ?2 AND s.created_at >= datetime('now', '-30 days') GROUP BY i.product_id) hot ON hot.pid = p.id", "COALESCE(hot.n, 0) DESC, p.name")
+    } else {
+        ("", "p.name")
+    };
     let total = scalar(c, &format!("SELECT COUNT(*) FROM products p {cond} AND ?1 IS NOT NULL"), args)?;
     let sees_cost = ctx.me.can("inventory.manage") || ctx.me.can("reports.financial");
-    let items = rows(c, &format!("{SELECT} {cond} ORDER BY p.name LIMIT {limit} OFFSET {}", q.offset.max(0)), args)?.into_iter().map(|p| enrich(c, p, sees_cost)).collect::<AppResult<Vec<_>>>()?;
-    Ok(json!({ "total": total, "items": items }))
+    let items = rows(c, &format!("{SELECT} {join} {cond} ORDER BY {order} LIMIT {limit} OFFSET {}", q.offset.max(0)), args)?.into_iter().map(|p| enrich(c, p, sees_cost)).collect::<AppResult<Vec<_>>>()?;
+    let categories = if top { rows(c, "SELECT DISTINCT k.name FROM categories k JOIN products p ON p.category_id = k.id AND p.is_active = 1 WHERE p.business_id = ?1 ORDER BY k.name LIMIT 30", [ctx.me.business_id])? } else { vec![] };
+    Ok(json!({ "total": total, "items": items, "categories": categories }))
 }
 
 /// Exact lookup for the scanner: barcode, product code, serial/IMEI, then scale (weight-embedded) labels.

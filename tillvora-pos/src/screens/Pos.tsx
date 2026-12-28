@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { HelpCircle, Layers, PauseCircle, Percent, PlayCircle, Printer, Search, Trash2, UserCheck, X } from "lucide-react";
+import { HelpCircle, Layers, PauseCircle, LayoutGrid, Minus, Percent, PlayCircle, Plus, Printer, ReceiptText, Search, Trash2, UserCheck, X } from "lucide-react";
 import { useApp } from "@/store";
 import { call, type Row } from "@/lib/ipc";
 import { t } from "@/i18n";
@@ -7,6 +7,7 @@ import { money, plain, plainQty, qty, toCents, toMicro } from "@/lib/units";
 import { Btn, CustomerPick, Field, Input, Modal, newId, Note, Num, Select, useAction, useLoad, withApproval } from "@/ui";
 import { methodName } from "@/lib/print";
 import { ReceiptModal } from "./Receipt";
+import { notesFor, Tiles } from "./Tiles";
 
 interface Line { uid: string; kind: "PRODUCT" | "SERVICE"; product?: Row; name: string; unit_id?: number; qty: string; disc: string; price: string; variant_id?: number; batch_id?: number; serial_id?: number; serial_no?: string; service_id?: number; service?: Row }
 interface Pay { method: string; amount: string; ref: string }
@@ -50,6 +51,9 @@ export const Pos: React.FC = () => {
   const [pick, setPick] = useState<{ p: Row; qty: string } | null>(null);
   const [done, setDone] = useState<Row | null>(null);
   const [reason, setReason] = useState("");
+  const [old, setOld] = useState<Row | null>(null);
+  const [grid, setGrid] = useState(() => { try { return localStorage.getItem("tillvora-tiles") !== "off"; } catch { return true; } });
+  const [sold, setSold] = useState(0);
   const scan = useRef<HTMLInputElement>(null), cash = useRef<HTMLInputElement>(null), dref = useRef<HTMLInputElement>(null);
   const act = useAction();
   const patch = (p: Partial<Bill>) => setBill((b) => ({ ...b, ...p }));
@@ -163,7 +167,9 @@ export const Pos: React.FC = () => {
     if (m === "CASH") setTimeout(() => cash.current?.focus(), 0);
     if (m === "CREDIT" && !bill.customer) setModal("customer");
   };
+  const finished = useRef(""); // A second F9 before the screen redraws must not open the same bill again
   const finalize = () => {
+    if (finished.current === bill.id) return;
     if (!current || typeof req === "string" || !req) { if (qErr) toast(qErr, true); return; }
     if (amounts.some((a) => a === null)) return toast("Check the payment amounts", true);
     if (due > 0) { toast(`${t("Still to pay")}: ${money(due)}`, true); cash.current?.focus(); return; }
@@ -172,10 +178,14 @@ export const Pos: React.FC = () => {
       const sale = { ...req, payments: bill.pays.map((p, i) => ({ method: p.method, amount_cents: amounts[i], reference_no: p.ref || null })).filter((p) => p.amount_cents) };
       const r = await withApproval((approvals) => (revising ? call("sale_revise", { id: revising.id, reason, sale: { ...sale, approvals } }) : call("sale_finalize", { ...sale, approvals })));
       if (!r) return null;
-      setDone(r);
+      finished.current = bill.id;
+      setDone(r); setSold((n) => n + 1);
       reset();
     });
   };
+  const showTiles = (v: boolean) => { setGrid(v); try { localStorage.setItem("tillvora-tiles", v ? "on" : "off"); } catch { /* kept for this session only */ } focusScan(); };
+  const lastBill = () => act.run(async () => { const [r] = await call<Row[]>("sale_search", { query: "" }); if (!r) throw new Error(t("No bills yet.")); setOld(await call("sale_get", { id: r.id })); });
+  const step = (l: Line, by: number) => { const v = (toMicro(l.qty) ?? 0) + by * 1_000_000; if (v > 0) setLine(l.uid, { qty: plainQty(v) }); };
   const hold = () => { if (!bill.cart.length) return; void act.run(async () => { await call("hold", { label: bill.customer?.full_name ?? `${bill.cart[0].name} +${bill.cart.length - 1}`, payload: bill }); reset(); }, t("Bill held.")); };
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -198,29 +208,30 @@ export const Pos: React.FC = () => {
       <div className="flex-1 flex min-h-0">
         <section className="flex-1 min-w-0 flex flex-col">
           <form onSubmit={submitScan} className="relative p-2 flex gap-2 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-            <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 w-4 h-4 text-slate-500" /><Input ref={scan} aria-label="Scan" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (!hits?.length) return; if (e.key === "ArrowDown") { e.preventDefault(); setHi((hi + 1) % hits.length); } if (e.key === "ArrowUp") { e.preventDefault(); setHi((hi - 1 + hits.length) % hits.length); } if (e.key === "Escape") setHits(null); }} placeholder={t("Scan barcode or type a name, then Enter (F2)")} className="!pl-9 !py-2 !border-blue-600 !border-2" autoComplete="off" /></div>
-            <label className="flex items-center gap-1.5 text-xs">{t("Qty")}<Num qty aria-label="Entry quantity" className="!w-20 !py-2" value={entry} onChange={setEntry} placeholder="1" /></label>
+            <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" /><Input ref={scan} aria-label="Scan" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (!hits?.length) return; if (e.key === "ArrowDown") { e.preventDefault(); setHi((hi + 1) % hits.length); } if (e.key === "ArrowUp") { e.preventDefault(); setHi((hi - 1 + hits.length) % hits.length); } if (e.key === "Escape") setHits(null); }} placeholder={t("Scan barcode or type a name, then Enter (F2)")} className="!pl-10 !py-2.5 !text-base !border-blue-600 !border-2" autoComplete="off" /></div>
+            <label className="flex items-center gap-1.5 text-xs">{t("Qty")}<Num qty aria-label="Entry quantity" className="!w-20 !py-2.5 !text-base" value={entry} onChange={setEntry} placeholder="1" /></label>
             {has("service_billing") && <Btn onClick={() => setModal("service")}><Layers className="w-4 h-4" />{t("Print / service")}</Btn>}
+            <Btn aria-pressed={grid} title={t("Quick items")} aria-label="Quick items" className={grid ? "!border-blue-600 !text-blue-700 dark:!text-blue-300" : ""} onClick={() => showTiles(!grid)}><LayoutGrid className="w-5 h-5" /></Btn>
             <button type="submit" className="sr-only" tabIndex={-1}>{t("Add")}</button>
             {hits && <div className="absolute left-2 right-2 top-full z-20 panel shadow-xl max-h-80 overflow-auto" role="listbox">{hits.length === 0 && <div className="px-3 py-3 text-xs text-slate-500">{t("Nothing found")}</div>}
               {hits.map((p, i) => <button type="button" role="option" aria-selected={i === hi} key={p.id} onClick={() => choose(p)} className={`row ${i === hi ? "bg-blue-50 dark:bg-slate-800" : ""}`}><span className="min-w-0"><b>{p.name}</b> <span className="text-slate-500">{p.product_code} {p.name_si} {p.paint_color_code}</span></span><span className="tabular-nums whitespace-nowrap">{p.sellable_micro > 0 ? <span className="text-slate-500">{qty(p.sellable_micro)} {p.base_unit_symbol} </span> : <span className="text-rose-700 dark:text-rose-400">{t("Out of stock")} </span>}<b>{money(p.retail_price_cents)}</b></span></button>)}</div>}
           </form>
-          <div className="flex-1 overflow-auto bg-white dark:bg-slate-900">
-            <table className="w-full text-xs">
-              <thead><tr>{[["#", "w-8"], ["Item", ""], ["Unit", "w-24"], ["Qty", "w-24 text-right"], ["Price", "w-24 text-right"], ["Discount", "w-24 text-right"], ["Total", "w-28 text-right"], ["", "w-8"]].map(([h, c], i) => <th key={i} className={`th text-left ${c}`}>{t(h)}</th>)}</tr></thead>
+          <div className={`${grid && !bill.cart.length ? "shrink-0" : "flex-1"} overflow-auto bg-white dark:bg-slate-900`}>
+            <table className="w-full text-sm">
+              <thead><tr>{[["#", "w-8"], ["Item", ""], ["Unit", "w-[5.2rem]"], ["Qty", "w-[9.2rem] text-center"], ["Price", "w-[6.6rem] text-right"], ["Discount", "w-[5.6rem] text-right"], ["Total", "w-[7rem] text-right"], ["", "w-9"]].map(([h, c], i) => <th key={i} className={`th text-left ${c}`}>{t(h)}</th>)}</tr></thead>
               <tbody>
-                {!bill.cart.length && <tr><td colSpan={8} className="py-20 text-center text-slate-500">{t("Scan the first item to start a bill.")}</td></tr>}
+                {!bill.cart.length && <tr><td colSpan={8} className={`${grid ? "py-4" : "py-20"} text-center text-slate-500`}>{t("Scan the first item to start a bill.")}</td></tr>}
                 {bill.cart.map((l, i) => {
                   const pr = current?.lines[i] ?? quote?.lines?.[i];
                   const over = l.product && !l.serial_id && pr && pr.base_qty_micro > (l.variant_id ? l.product.variants.find((v: Row) => v.id === l.variant_id)?.stock_micro ?? 0 : l.product.sellable_micro);
                   return (
                     <tr key={l.uid} data-testid="line" onClick={() => setSel(l.uid)} onFocus={() => setSel(l.uid)} className={`border-t border-slate-100 dark:border-slate-800 ${sel === l.uid ? "bg-blue-50 dark:bg-slate-800" : ""}`}>
                       <td className="td text-slate-500">{i + 1}</td>
-                      <td className="td"><div className="font-medium">{pr?.description ?? l.name}</div><div className="text-[11px] text-slate-500">{l.product?.product_code}{l.serial_no && ` S/N ${l.serial_no}`}{pr?.discount_reason && pr.discount_reason !== "Manual" && ` ${pr.discount_reason} −${money(pr.discount_cents)}`}{over && <span className="text-rose-700 dark:text-rose-400"> {qty(l.product!.sellable_micro)} {l.product!.base_unit_symbol} {t("in stock")}</span>}</div></td>
-                      <td className="td">{l.product ? <Select aria-label="Unit" className="!px-1 !py-1 !text-xs" value={l.unit_id} disabled={!!l.serial_id} onChange={(e) => setLine(l.uid, { unit_id: Number(e.target.value) })}>{l.product.units.map((u: Row) => <option key={u.unit_id} value={u.unit_id}>{u.symbol}</option>)}</Select> : l.service?.pages ? "pages" : "job"}</td>
-                      <td className="td">{l.service?.pages ? <div className="text-right tabular-nums">{pr ? qty(pr.qty_micro) : ""}</div> : <Num qty aria-label="Quantity" className="!px-1.5 !py-1 !text-xs" disabled={!!l.serial_id} value={l.qty} onChange={(v) => setLine(l.uid, { qty: v })} onKeyDown={(e) => { if (e.key === "Enter") focusScan(); }} />}</td>
-                      <td className="td"><Num aria-label="Price" className="!px-1.5 !py-1 !text-xs" value={l.price} placeholder={pr ? money(pr.unit_price_cents) : ""} onChange={(v) => setLine(l.uid, { price: v })} /></td>
-                      <td className="td"><Input aria-label="Discount" className="!px-1.5 !py-1 !text-xs text-right" value={l.disc} placeholder="0 / %" onChange={(e) => setLine(l.uid, { disc: e.target.value })} /></td>
+                      <td className="td"><div className="font-semibold">{pr?.description ?? l.name}</div><div className="text-tiny text-slate-500">{l.product?.product_code}{l.serial_no && ` S/N ${l.serial_no}`}{pr?.discount_reason && pr.discount_reason !== "Manual" && ` ${pr.discount_reason} −${money(pr.discount_cents)}`}{over && <span className="text-rose-700 dark:text-rose-400"> {qty(l.product!.sellable_micro)} {l.product!.base_unit_symbol} {t("in stock")}</span>}</div></td>
+                      <td className="td">{l.product ? <Select aria-label="Unit" className="!px-1 !py-1.5" value={l.unit_id} disabled={!!l.serial_id} onChange={(e) => setLine(l.uid, { unit_id: Number(e.target.value) })}>{l.product.units.map((u: Row) => <option key={u.unit_id} value={u.unit_id}>{u.symbol}</option>)}</Select> : l.service?.pages ? "pages" : "job"}</td>
+                      <td className="td">{l.service?.pages ? <div className="text-right tabular-nums">{pr ? qty(pr.qty_micro) : ""}</div> : <div className="flex items-center gap-1"><button type="button" tabIndex={-1} aria-label="Less" className="step" disabled={!!l.serial_id} onClick={() => step(l, -1)}><Minus className="w-4 h-4" /></button><Num qty aria-label="Quantity" className="!px-1 !py-1.5 !text-center font-semibold" disabled={!!l.serial_id} value={l.qty} onChange={(v) => setLine(l.uid, { qty: v })} onKeyDown={(e) => { if (e.key === "Enter") focusScan(); }} /><button type="button" tabIndex={-1} aria-label="More" className="step" disabled={!!l.serial_id} onClick={() => step(l, 1)}><Plus className="w-4 h-4" /></button></div>}</td>
+                      <td className="td"><Num aria-label="Price" className="!px-1.5 !py-1.5" value={l.price} placeholder={pr ? money(pr.unit_price_cents) : ""} onChange={(v) => setLine(l.uid, { price: v })} /></td>
+                      <td className="td"><Input aria-label="Discount" className="!px-1.5 !py-1.5 text-right" value={l.disc} placeholder="0 / %" onChange={(e) => setLine(l.uid, { disc: e.target.value })} /></td>
                       <td className="td text-right font-semibold tabular-nums">{pr ? money(pr.line_total_cents) : "…"}</td>
                       <td className="td"><button type="button" aria-label="Remove" className="text-slate-500 hover:text-rose-700" onClick={() => patch({ cart: bill.cart.filter((x) => x.uid !== l.uid) })}><X className="w-4 h-4" /></button></td>
                     </tr>);
@@ -228,36 +239,43 @@ export const Pos: React.FC = () => {
               </tbody>
             </table>
           </div>
+          {grid && <div className={`${bill.cart.length ? "h-[36%] shrink-0" : "flex-1 min-h-0"} border-t border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950`}><Tiles version={sold} wholesale={bill.mode === "WHOLESALE"} onPick={choose} /></div>}
           {qErr && <div className="p-2"><Note kind="bad">{qErr}</Note></div>}
           {restricted && <div className="p-2 grid grid-cols-2 gap-2 bg-amber-50 dark:bg-amber-950"><Input aria-label="Prescription or patient reference" placeholder="Prescription or patient reference (required)" value={bill.rx.patient_ref} onChange={(e) => patch({ rx: { ...bill.rx, patient_ref: e.target.value } })} /><Input placeholder="Prescriber" value={bill.rx.prescriber_name} onChange={(e) => patch({ rx: { ...bill.rx, prescriber_name: e.target.value } })} /></div>}
         </section>
 
-        <aside className="w-[318px] shrink-0 border-l border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 flex flex-col gap-2.5 overflow-y-auto">
+        <aside className="w-[23rem] shrink-0 border-l border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-2 flex flex-col gap-2.5">
           <button type="button" onClick={() => setModal("customer")} className="panel px-3 py-2 text-left text-xs flex justify-between items-center"><span><b>{bill.customer?.full_name ?? t("Walk-in customer")}</b>{bill.customer && <span className="block text-slate-500">{t("Balance")} {money(bill.customer.current_balance_cents)}{has("loyalty") && `, ${bill.customer.loyalty_points} ${t("Points")}`}</span>}</span><UserCheck className="w-4 h-4 text-blue-700 dark:text-blue-300" /></button>
           {has("wholesale_pricing") && <div className="grid grid-cols-2 gap-1">{(["RETAIL", "WHOLESALE"] as const).map((m) => <Btn key={m} aria-pressed={bill.mode === m} kind={bill.mode === m ? "primary" : "plain"} className="!py-1.5" onClick={() => patch({ mode: m })}>{t(m === "RETAIL" ? "Retail" : "Wholesale")}</Btn>)}</div>}
-          <dl className="text-xs space-y-1.5 tabular-nums">
+          <dl className="text-sm space-y-1.5 tabular-nums">
             <div className="flex justify-between"><dt>{t("Subtotal")}</dt><dd>{money(current?.subtotal_cents)}</dd></div>
             {!!current?.line_discount_cents && <div className="flex justify-between"><dt>{t("Item discounts")}</dt><dd>−{money(current.line_discount_cents)}</dd></div>}
             {!!current?.tax_cents && <div className="flex justify-between"><dt>{t("Tax")}{current.tax_inclusive ? " (incl.)" : ""}</dt><dd>{money(current.tax_cents)}</dd></div>}
-            <div className="flex justify-between items-center"><dt>{t("Bill discount")}</dt><dd><Num aria-label="Bill discount" className="!w-24 !py-1 !text-xs" value={bill.discount} onChange={(v) => patch({ discount: v })} inputRef={dref} /></dd></div>
-            <div className="flex justify-between items-center"><dt>{t("Delivery / extra")}</dt><dd><Num aria-label="Extra charge" className="!w-24 !py-1 !text-xs" value={bill.extra} onChange={(v) => patch({ extra: v })} /></dd></div>
+            <div className="flex justify-between items-center"><dt>{t("Bill discount")}</dt><dd><Num aria-label="Bill discount" className="!w-28 !py-1.5" value={bill.discount} onChange={(v) => patch({ discount: v })} inputRef={dref} /></dd></div>
+            <div className="flex justify-between items-center"><dt>{t("Delivery / extra")}</dt><dd><Num aria-label="Extra charge" className="!w-28 !py-1.5" value={bill.extra} onChange={(v) => patch({ extra: v })} /></dd></div>
           </dl>
-          <div className="rounded-md bg-navy-900 text-white px-3 py-2"><div className="text-xs font-medium text-slate-300">{t("TO PAY")} ({config!.business.currency_code})</div><div data-testid="net-total" className={`text-right text-3xl font-bold tabular-nums ${bill.cart.length && !current ? "opacity-50" : ""}`}>{money(net)}</div></div>
-          <div className="grid grid-cols-3 gap-1">{methods.map((m) => <Btn key={m} className="!py-1.5 !px-1" aria-pressed={bill.pays.some((p) => p.method === m)} kind={bill.pays.some((p) => p.method === m) ? "primary" : "plain"} disabled={!net} onClick={() => method(m)}>{methodName(m)}</Btn>)}</div>
+          <div className="rounded-md bg-navy-900 text-white px-3.5 py-2.5"><div className="text-xs font-medium text-slate-300">{t("TO PAY")} ({config!.business.currency_code})</div><div data-testid="net-total" className={`text-right text-4xl font-bold tabular-nums ${bill.cart.length && !current ? "opacity-50" : ""}`}>{money(net)}</div></div>
+          <div className="grid grid-cols-3 gap-1">{methods.map((m) => <Btn key={m} className="!py-2 !px-1" aria-pressed={bill.pays.some((p) => p.method === m)} kind={bill.pays.some((p) => p.method === m) ? "primary" : "plain"} disabled={!net} onClick={() => method(m)}>{methodName(m)}</Btn>)}</div>
           {bill.pays.map((p, i) => (
             <div key={i} className="space-y-1">
-              <div className="flex items-center gap-2 text-xs"><span className="w-14 font-medium">{methodName(p.method)}</span><Num inputRef={p.method === "CASH" ? cash : undefined} aria-label={`${p.method} amount`} className="!text-lg !font-semibold !py-1" value={p.amount} onChange={(v) => setPay(i, { amount: v })} placeholder="0.00" onKeyDown={(e) => { if (e.key === "Enter") finalize(); }} />
+              <div className="flex items-center gap-2 text-xs"><span className="w-14 font-medium">{methodName(p.method)}</span><Num inputRef={p.method === "CASH" ? cash : undefined} aria-label={`${p.method} amount`} className="!text-xl !font-semibold !py-1.5" value={p.amount} onChange={(v) => setPay(i, { amount: v })} placeholder="0.00" onKeyDown={(e) => { if (e.key === "Enter") finalize(); }} />
                 {p.method === "CASH" && <Btn className="!px-2" disabled={!net} onClick={() => setPay(i, { amount: plain(Math.max(0, net - (given - (amounts[i] ?? 0)))) })}>{t("Exact")}</Btn>}
                 {bill.pays.length > 1 && <button type="button" aria-label="Remove payment" onClick={() => patch({ pays: bill.pays.filter((_, n) => n !== i) })}><X className="w-4 h-4" /></button>}</div>
+              {p.method === "CASH" && net > 0 && bill.pays.length === 1 && <div className="grid grid-cols-4 gap-1" aria-label="Quick cash">{notesFor(net).map((n) => <Btn key={n} className="!px-1 !py-1.5 tabular-nums" onClick={() => { setPay(i, { amount: plain(n) }); cash.current?.focus(); }}>{(n / 100).toLocaleString("en-US")}</Btn>)}</div>}
               {["CARD_RECORDED", "QR_RECORDED", "BANK_TRANSFER"].includes(p.method) && <Input aria-label="Reference" className="!text-xs !py-1" placeholder="Slip or reference number" value={p.ref} onChange={(e) => setPay(i, { ref: e.target.value })} />}
             </div>))}
-          {bill.pays.some((p) => ["CARD_RECORDED", "QR_RECORDED"].includes(p.method)) && <p className="text-[11px] text-slate-600 dark:text-slate-400">Take the payment on your card machine or bank app first. This only records it.</p>}
-          <div className="flex justify-between text-sm font-semibold tabular-nums">{due > 0 ? <><span>{t("Still to pay")}</span><span className="text-rose-700 dark:text-rose-400">{money(due)}</span></> : <><span>{t("Change")}</span><span className="text-emerald-700 dark:text-emerald-400">{money(change)}</span></>}</div>
-          <Btn kind="primary" busy={act.busy} disabled={!current} className="!py-3 !text-sm mt-auto" onClick={finalize}><Printer className="w-5 h-5" />{t("Save & print")} (F9)</Btn>
+          {bill.pays.some((p) => ["CARD_RECORDED", "QR_RECORDED"].includes(p.method)) && <p className="text-tiny text-slate-600 dark:text-slate-400">Take the payment on your card machine or bank app first. This only records it.</p>}
+          </div>
+          <div className="shrink-0 border-t border-slate-200 dark:border-slate-700 p-3 pt-2 space-y-2">
+          <div className="flex justify-between text-lg font-bold tabular-nums">{due > 0 ? <><span>{t("Still to pay")}</span><span className="text-rose-700 dark:text-rose-400">{money(due)}</span></> : <><span>{t("Change")}</span><span className="text-emerald-700 dark:text-emerald-400">{money(change)}</span></>}</div>
+          <Btn kind="primary" busy={act.busy} disabled={!current} className="w-full !py-3.5 !text-base" onClick={finalize}><Printer className="w-5 h-5" />{t("Save & print")} (F9)</Btn>
+          </div>
         </aside>
       </div>
-      <div className="shrink-0 bg-navy-950 p-1.5 grid grid-cols-7 gap-1.5">
+      <div className="shrink-0 bg-navy-950 p-1.5 grid grid-cols-8 gap-1.5">
         {([[HelpCircle, "Help", "F1", () => setModal("help"), false], [Trash2, "Clear", "F3", () => setModal("clear"), !bill.cart.length], [PauseCircle, "Hold", "F4", hold, !bill.cart.length], [PlayCircle, "Held bills", "F5", () => setModal("held"), false], [UserCheck, "Customer", "F6", () => setModal("customer"), false], [Percent, "Discount", "F7", () => dref.current?.focus(), false]] as const).map(([I, l, k, f, d]) => <button key={k} type="button" className="fkey" disabled={d} onClick={f}><I className="w-4 h-4" />{t(l)} <span className="text-slate-400">{k}</span></button>)}
+        <button type="button" className="fkey" onClick={lastBill}><ReceiptText className="w-4 h-4" />{t("Last bill")}</button>
         <button type="button" className="fkey" disabled={!current || !can("quotes.manage") || !has("quotations")} onClick={() => act.run(async () => { const r = await withApproval((approvals) => call("quote_save", { sale: { ...(req as Row), approvals } })); if (!r) return null; reset(); app.go("documents"); return r; }, "Quotation saved.")}>{t("Save as quotation")}</button>
       </div>
 
@@ -268,6 +286,7 @@ export const Pos: React.FC = () => {
       {modal === "pick" && pick && <Picker {...pick} used={bill.cart.map((l) => l.serial_id)} onClose={() => { setModal(null); focusScan(); }} onPick={(o) => { setModal(null); add(pick.p, { qty: pick.p.track_serials ? "1" : pick.qty, ...o }); }} />}
       {modal === "reason" && <Modal title={t("Reason")} onClose={() => setModal(null)} footer={<Btn kind="primary" disabled={!reason.trim()} onClick={() => { setModal(null); setTimeout(finalize, 0); }}>{t("Save")}</Btn>}><Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field></Modal>}
       {modal === "help" && <Modal title={t("Help")} onClose={() => setModal(null)}><table className="w-full text-xs"><tbody>{[["F2", "Scan box"], ["F3", "Clear bill"], ["F4", "Hold bill"], ["F5", "Held bills"], ["F6", "Choose customer"], ["F7", "Bill discount"], ["F8", "Cash received"], ["F9", "Save and print"], ["F10", "New bill (holds the current one)"], ["Del", "Remove the selected line"], ["Ctrl+R", "Find a saved invoice"], ["10%", "Type a percent sign in a discount box for a percentage"]].map(([k, v]) => <tr key={k}><td className="py-1 pr-4 font-semibold">{k}</td><td>{v}</td></tr>)}</tbody></table></Modal>}
+      {old && <ReceiptModal sale={old} onClose={() => { setOld(null); focusScan(); }} />}
       {done && <ReceiptModal fresh sale={done} onClose={() => { setDone(null); focusScan(); }} />}
     </div>
   );

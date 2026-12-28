@@ -5,10 +5,10 @@
 import JsBarcode from "jsbarcode";
 import { call, inTauri, pickSave, type Row } from "./ipc";
 import { money, qty } from "./units";
-import { t } from "@/i18n";
+import { lang, t } from "@/i18n";
 
 type Align = "left" | "center" | "right";
-interface Cell { text: string; w: number; align?: Align; bold?: boolean }
+interface Cell { text: string; w: number; align?: Align; bold?: boolean; fill?: string; color?: string; k?: number }
 type Op = { h: number; draw: (c: CanvasRenderingContext2D, y: number) => void };
 const FONT = '"Inter Variable", "Noto Sans Sinhala", sans-serif';
 const probe = document.createElement("canvas").getContext("2d")!;
@@ -38,25 +38,51 @@ export class Paper {
     }
     return out;
   }
-  cols(cells: Cell[], o: { k?: number; shade?: boolean } = {}) {
-    const k = o.k ?? 1, lh = Math.round(this.size * k * 1.42), gap = this.size * 0.4;
-    const laid = cells.map((c) => ({ ...c, lines: this.wrap(c.text, c.w * this.inner - gap, this.font(c.bold, k)) }));
-    const h = Math.max(...laid.map((c) => c.lines.length)) * lh;
+  /** One line of a table. `under` draws a line below it, `box` a frame around it, `grid` a frame around every cell. */
+  cols(cells: Cell[], o: { k?: number; shade?: boolean; under?: string; box?: boolean; grid?: boolean; px?: number; py?: number; lh?: number } = {}) {
+    const k = o.k ?? 1, px = o.px ?? 0, py = o.py ?? 0, gap = px ? 0 : this.size * 0.4;
+    const laid = cells.map((c) => { const ck = k * (c.k ?? 1); return { ...c, ck, lh: Math.round(this.size * ck * (o.lh ?? 1.42)), lines: this.wrap(c.text, c.w * this.inner - gap - px * 2, this.font(c.bold, ck)) }; });
+    const h = Math.round(Math.max(...laid.map((c) => c.lines.length * c.lh)) + py * 2), line = Math.max(1, Math.round(this.size / 12));
     this.ops.push({ h, draw: (g, y) => {
-      if (o.shade) { g.fillStyle = "#e9edf3"; g.fillRect(this.pad, y, this.inner, h); g.fillStyle = "#000"; }
+      if (o.shade) { g.fillStyle = "#e9edf3"; g.fillRect(this.pad, y, this.inner, h); }
       let x = this.pad;
       for (const c of laid) {
         const w = c.w * this.inner;
-        g.font = this.font(c.bold, k); g.textAlign = c.align ?? "left"; g.textBaseline = "middle";
-        const at = c.align === "right" ? x + w : c.align === "center" ? x + w / 2 : x;
-        c.lines.forEach((l, i) => g.fillText(l, at, y + lh * (i + 0.52)));
+        if (c.fill) { g.fillStyle = c.fill; g.fillRect(Math.round(x), y, Math.round(w) + 1, h); }
+        g.fillStyle = c.color ?? "#000"; g.font = this.font(c.bold, c.ck); g.textAlign = c.align ?? "left"; g.textBaseline = "middle";
+        const at = c.align === "right" ? x + w - px : c.align === "center" ? x + w / 2 : x + px;
+        c.lines.forEach((l, i) => g.fillText(l, at, y + py + c.lh * (i + 0.52)));
+        if (o.grid) { g.strokeStyle = "#000"; g.lineWidth = line; g.strokeRect(Math.round(x), y, Math.round(w), h); }
         x += w;
       }
+      g.fillStyle = "#000";
+      if (o.box) { g.strokeStyle = "#000"; g.lineWidth = line * 1.5; g.strokeRect(this.pad + 1, y + 1, this.inner - 2, h - 2); }
+      if (o.under) { g.fillStyle = o.under; g.fillRect(this.pad, y + h - line, this.inner, line); g.fillStyle = "#000"; }
+    } });
+    return this;
+  }
+  /** Centred lines inside a frame, dashed or solid with a shadow. */
+  frame(lines: { s: string; k: number; bold?: boolean }[], dash: boolean) {
+    const m = this.size * 0.55, hs = lines.map((l) => Math.round(this.size * l.k * 1.4)), h = Math.round(hs.reduce((a, b) => a + b, 0) + m * 1.4), sh = dash ? 0 : 5;
+    this.ops.push({ h: h + sh + 4, draw: (g, y) => {
+      if (sh) { g.fillStyle = "#000"; g.fillRect(this.pad + sh, y + sh, this.inner - sh, h); g.fillStyle = "#fff"; g.fillRect(this.pad, y, this.inner - sh, h); g.fillStyle = "#000"; }
+      g.strokeStyle = "#000"; g.lineWidth = 2; g.setLineDash(dash ? [8, 5] : []); g.strokeRect(this.pad + 1, y + 1, this.inner - sh - 2, h - 2); g.setLineDash([]);
+      let at = y + m * 0.7; lines.forEach((l, i) => { g.font = this.font(l.bold, l.k); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(l.s, (this.w - sh) / 2, at + hs[i] * 0.52); at += hs[i]; });
     } });
     return this;
   }
   text(s: string, o: { align?: Align; bold?: boolean; k?: number } = {}) { return this.cols([{ text: s, w: 1, align: o.align, bold: o.bold }], { k: o.k }); }
-  pair(a: string, b: string, bold = false, k = 1) { return this.cols([{ text: a, w: 0.56, bold }, { text: b, w: 0.44, align: "right", bold }], { k }); }
+  /** The value takes the room it needs, so an amount never breaks over two lines. */
+  pair(a: string, b: string, bold = false, k = 1) {
+    if (!b) return this.text(a, { bold, k });
+    const need = (z: number) => { probe.font = this.font(bold, z); return (probe.measureText(b).width + this.size * 0.45) / this.inner; };
+    let z = k;
+    while (z > 0.8 && need(z) > 0.62) z -= 0.05;
+    const r = Math.min(0.8, Math.max(0.2, need(z)));
+    let y = z; // A large label shrinks before it wraps
+    if (k > 1.2) for (;;) { probe.font = this.font(bold, y); if (y <= 0.9 || probe.measureText(a).width + this.size * 0.45 <= (1 - r) * this.inner) break; y -= 0.05; }
+    return this.cols([{ text: a, w: 1 - r, bold, k: y / k }, { text: b, w: r, align: "right", bold, k: z / k }], { k });
+  }
   rule(dash = true) {
     this.ops.push({ h: Math.round(this.size * 0.7), draw: (g, y) => { g.beginPath(); g.setLineDash(dash ? [6, 4] : []); g.lineWidth = Math.max(1, this.size / 14); g.moveTo(this.pad, y + this.size * 0.35); g.lineTo(this.w - this.pad, y + this.size * 0.35); g.stroke(); g.setLineDash([]); } });
     return this;
@@ -92,14 +118,18 @@ export class Paper {
   }
 }
 
-export interface Template { paper_format: string; config: { showLogo: boolean; showBarcode: boolean; fontScale: number; footer: string; footerSi: string; bilingual: boolean } }
-export const defaultTemplate = (paper = "THERMAL_80MM"): Template => ({ paper_format: paper, config: { showLogo: true, showBarcode: true, fontScale: 100, footer: "Thank you. Come again!", footerSi: "ස්තූතියි! නැවත පැමිණෙන්න.", bilingual: false } });
-export function activeTemplate(cfg: Row): Template {
-  const row = (cfg.invoice_templates as Row[]).find((x) => x.is_default);
-  const d = defaultTemplate((cfg.printers as Row[]).find((p) => p.role === "RECEIPT")?.paper_size);
+export type BillStyle = "classic" | "market" | "simple";
+export type BillLang = "en" | "si" | "both";
+export interface Template { paper_format: string; config: { style: BillStyle; lang: BillLang; accent: string; showLogo: boolean; showBarcode: boolean; showCredit: boolean; fontScale: number; footer: string; footerSi: string; terms: string } }
+export const ACCENTS: [string, string][] = [["#12305f", "Navy"], ["#0f5c43", "Green"], ["#7a1f2b", "Maroon"], ["#1f2937", "Black"], ["#5b2a86", "Purple"]];
+export const defaultTemplate = (paper = "THERMAL_80MM"): Template => ({ paper_format: paper, config: { style: "classic", lang, accent: ACCENTS[0][0], showLogo: true, showBarcode: true, showCredit: true, fontScale: 100, footer: "Thank you. Come again!", footerSi: "ස්තූතියි! නැවත පැමිණෙන්න.", terms: "" } });
+/** The saved design for a paper size. A roll and a sheet each keep their own. */
+export function templateFor(cfg: Row, paper: string): Template {
+  const list = cfg.invoice_templates as Row[], d = defaultTemplate(paper), row = list.find((x) => x.paper_format === paper) ?? list.find((x) => x.is_default);
   if (!row) return d;
-  try { return { paper_format: row.paper_format, config: { ...d.config, ...JSON.parse(row.config_json) } }; } catch { return d; }
+  try { const c = JSON.parse(row.config_json); return { paper_format: paper, config: { ...d.config, ...(c.bilingual ? { lang: "both" } : {}), ...c, ...(row.paper_format === paper ? {} : { style: d.config.style }) } }; } catch { return d; }
 }
+export const activeTemplate = (cfg: Row): Template => templateFor(cfg, (cfg.invoice_templates as Row[]).find((x) => x.is_default)?.paper_format ?? (cfg.printers as Row[]).find((p) => p.role === "RECEIPT")?.paper_size ?? "THERMAL_80MM");
 /** width px, page height px, millimetres. Rolls use 203 dpi (8 dots per mm), sheets 200 dpi. */
 export const PAPER: Record<string, { w: number; h: number; mm: number; hmm: number }> = {
   THERMAL_58MM: { w: 384, h: 0, mm: 48, hmm: 0 }, THERMAL_80MM: { w: 576, h: 0, mm: 72, hmm: 0 }, A5: { w: 1165, h: 1654, mm: 148, hmm: 210 }, A4: { w: 1654, h: 2339, mm: 210, hmm: 297 },
@@ -109,19 +139,47 @@ const loadImg = (src: string) => new Promise<HTMLImageElement | null>((ok) => { 
 
 export const when = (utc: string, tz: string) => new Date(utc.replace(" ", "T") + "Z").toLocaleString("en-GB", { timeZone: tz, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-async function head(p: Paper, cfg: Row, tpl: Template, roll: boolean) {
-  const b = cfg.business as Row;
-  if (tpl.config.showLogo && cfg.logo) {
-    const i = await loadImg(cfg.logo);
-    if (i) { const h = roll ? 90 : 130; const w = Math.min((i.width / i.height) * h, p.inner * 0.6); p.image(i, w, (i.height / i.width) * w, roll ? "center" : "left"); }
+/** Words on a bill. They follow the bill's language, not the language of the screen. */
+const WORD = {
+  bill: ["BILL", "බිල්පත"], creditBill: ["CREDIT BILL", "ණය බිල්පත"], invoice: ["INVOICE", "ඉන්වොයිසිය"], no: ["No", "අංකය"], billNo: ["Bill no", "බිල් අංකය"], date: ["Date", "දිනය"], cashier: ["Cashier", "අයකැමි"], customer: ["Customer", "පාරිභෝගිකයා"], billTo: ["Bill to", "ගැනුම්කරු"], phone: ["Phone", "දුරකථනය"], tel: ["Tel", "දුරකථන"], taxNo: ["Tax no", "බදු අංකය"], wholesale: ["Wholesale", "තොග"],
+  item: ["Item", "භාණ්ඩය"], qty: ["Qty", "ප්‍රමාණය"], price: ["Price", "මිල"], marked: ["Marked", "සඳහන් මිල"], our: ["Our price", "අපේ මිල"], discount: ["Discount", "වට්ටම"], amount: ["Amount", "එකතුව"], subtotal: ["Subtotal", "උප එකතුව"], itemDisc: ["Item discounts", "භාණ්ඩ වට්ටම්"], billDisc: ["Bill discount", "බිල් වට්ටම"], tax: ["Tax", "බදු"], included: ["included", "ඇතුළත්"], extra: ["Delivery / extra", "ප්‍රවාහන / අමතර"],
+  total: ["TOTAL", "මුළු එකතුව"], change: ["Change", "ඉතිරි මුදල"], saved: ["You saved", "ඔබ ලැබූ ලාභය"], items: ["Items", "අයිතම ගණන"], units: ["Quantity", "මුළු ප්‍රමාණය"], owed: ["Total owed now", "දැන් මුළු ණය"], refund: ["Refund", "ආපසු ගෙවීම"], replaces: ["Replaces", "වෙනුවට"], copy: ["COPY", "පිටපත"], warranty: ["Warranty", "වගකීම"], months: ["months", "මාස"], terms: ["Terms", "කොන්දේසි"], prepared: ["Prepared by", "සකස් කළේ"], checked: ["Checked by", "පරීක්ෂා කළේ"], received: ["Goods received by", "භාණ්ඩ භාරගත්තේ"],
+  CASH: ["Cash", "මුදල්"], CARD_RECORDED: ["Card", "කාඩ්"], QR_RECORDED: ["QR", "QR"], BANK_TRANSFER: ["Bank", "බැංකු"], CREDIT: ["Credit", "ණයට"], ADVANCE: ["Advance", "අත්තිකාරම්"], LOYALTY: ["Points", "ලකුණු"],
+} as const;
+type Word = keyof typeof WORD;
+export const words = (l: BillLang) => (k: Word) => (l === "both" ? (WORD[k][0] === WORD[k][1] ? WORD[k][0] : `${WORD[k][1]} / ${WORD[k][0]}`) : WORD[k][l === "si" ? 1 : 0]);
+const contact = (b: Row, W: (k: Word) => string) => [b.phone && `${W("tel")}: ${b.phone}`, b.email].filter(Boolean).join("   ");
+async function logo(p: Paper, cfg: Row, tpl: Template, max: number) { if (!tpl.config.showLogo || !cfg.logo) return null; const i = await loadImg(cfg.logo); if (!i) return null; const w = Math.min((i.width / i.height) * max, p.inner * 0.55); return { i, w, h: (i.height / i.width) * w }; }
+
+async function rollHead(p: Paper, cfg: Row, tpl: Template) {
+  const b = cfg.business as Row, W = words(tpl.config.lang), im = await logo(p, cfg, tpl, p.w < 500 ? 90 : 120);
+  if (im) p.image(im.i, im.w, im.h).space(0.2);
+  p.text(b.store_name, { align: "center", bold: true, k: 1.75 });
+  if (b.registration_name && b.registration_name !== b.store_name) p.text(b.registration_name, { align: "center" });
+  if (b.address) p.text(b.address, { align: "center", bold: true, k: 1.08 });
+  if (b.phone) p.text(`${W("tel")}: ${b.phone}`, { align: "center", bold: true, k: 1.08 });
+  if (b.email) p.text(b.email, { align: "center", k: 0.92 });
+  if (b.tax_registration_no) p.text(`${W("taxNo")}: ${b.tax_registration_no}`, { align: "center" });
+}
+/** The top of an A4 or A5 page in the chosen design. */
+async function sheetHead(p: Paper, cfg: Row, tpl: Template, title: string) {
+  const b = cfg.business as Row, W = words(tpl.config.lang), c = tpl.config, im = await logo(p, cfg, tpl, p.size * 5), small = [b.registration_name !== b.store_name && b.registration_name, b.address, contact(b, W), b.tax_registration_no && `${W("taxNo")}: ${b.tax_registration_no}`].filter(Boolean) as string[];
+  if (c.style === "classic") {
+    if (im) p.image(im.i, im.w, im.h).space(0.2);
+    p.text(b.store_name, { align: "center", bold: true, k: 2 });
+    for (const x of small) p.text(x, { align: "center", k: 1.05 });
+    p.space(0.4).cols([{ text: "", w: 0.3 }, { text: title, w: 0.4, align: "center", bold: true, k: 1.3, fill: "#000", color: "#fff" }, { text: "", w: 0.3 }], { py: p.size * 0.22 }).space(0.7);
+    return;
   }
-  const align: Align = roll ? "center" : "left";
-  p.text(b.store_name, { align, bold: true, k: 1.45 });
-  if (b.registration_name) p.text(b.registration_name, { align });
-  if (b.address) p.text(b.address, { align });
-  const c = [b.phone && `Tel: ${b.phone}`, b.email].filter(Boolean).join("   ");
-  if (c) p.text(c, { align });
-  if (b.tax_registration_no) p.text(`Tax No: ${b.tax_registration_no}`, { align });
+  const band = c.style === "market", ink = band ? "#fff" : "#000", S = p.size, left = im ? im.w + S * 1.1 : 0, lines = small.length, h = Math.round(Math.max(S * (2.5 + lines * 1.4), (im?.h ?? 0) + S * 0.4));
+  p.ops.push({ h: h + Math.round(S * (band ? 1.2 : 0.4)), draw: (g, y) => {
+    if (band) { g.fillStyle = c.accent; g.fillRect(0, 0, p.w, y + h + S * 1.1); }
+    if (im) { if (band) { g.fillStyle = "#fff"; g.fillRect(p.pad - S * 0.3, y - S * 0.1, im.w + S * 0.6, im.h + S * 0.5); } g.drawImage(im.i, p.pad, y + S * 0.15, im.w, im.h); }
+    g.fillStyle = ink; g.textAlign = "left"; g.textBaseline = "middle"; g.font = p.font(true, 1.75); g.fillText(b.store_name, p.pad + left, y + S * 1.1, p.inner * 0.62 - left);
+    g.font = p.font(false, 0.98); small.forEach((x, i) => g.fillText(x, p.pad + left, y + S * (2.75 + i * 1.4), p.inner * 0.62 - left));
+    g.textAlign = "right"; g.fillStyle = band ? "#fff" : c.accent; g.font = p.font(true, title.length > 14 ? 1.5 : 2); g.fillText(title, p.w - p.pad, y + S * 1.2, p.inner * 0.38); g.fillStyle = "#000";
+  } });
+  if (band) p.space(1); else p.rule(false).space(0.4);
 }
 const METHOD: Record<string, string> = { CASH: "Cash", CARD_RECORDED: "Card", QR_RECORDED: "QR", BANK_TRANSFER: "Bank", CREDIT: "Credit", ADVANCE: "Advance", LOYALTY: "Points" };
 export const methodName = (m: string) => t(METHOD[m] ?? m);
@@ -129,69 +187,127 @@ export const methodName = (m: string) => t(METHOD[m] ?? m);
 /** Draws a saved invoice. `s` is always what the engine returned, never what was on screen. */
 export async function invoice(s: Row, cfg: Row, tpl: Template, duplicate = false): Promise<HTMLCanvasElement[]> {
   await fontsReady();
-  const f = PAPER[tpl.paper_format], roll = f.h === 0, k = tpl.config.fontScale / 100;
-  const p = new Paper(f.w, Math.round((roll ? (f.w < 500 ? 19 : 22) : 24) * k), roll ? 8 : 90);
-  const sym = cfg.business.currency_symbol, L = (x: string) => (tpl.config.bilingual && t(x) !== x ? `${x} / ${t(x)}` : t(x));
-  if (duplicate) p.text(`*** ${L("DUPLICATE")} ***`, { align: "center", bold: true });
-  if (["VOIDED", "REVISED"].includes(s.status)) p.text(`*** ${s.status} ***`, { align: "center", bold: true, k: 1.3 });
-  await head(p, cfg, tpl, roll);
-  p.rule();
-  p.pair(`${s.invoice_number}`, when(s.created_at, cfg.business.timezone), true);
-  p.pair(`${t("Cashier:")} ${s.cashier_name}`, s.pricing_mode === "WHOLESALE" ? t("Wholesale") : "");
-  if (s.customer_name) p.text(`${t("Customer")}: ${s.customer_name}${s.customer_phone ? ` (${s.customer_phone})` : ""}`);
-  if (!roll && s.customer_address) p.text(s.customer_address);
-  if (s.replaces_invoice) p.text(`Replaces ${s.replaces_invoice}`);
-  p.rule();
-  const name = (i: Row, n: number) => {
-    const extra = [i.serial_no && `S/N ${i.serial_no}`, i.batches && `Batch ${i.batches}`, i.serial_no && i.warranty_months ? `Warranty ${i.warranty_months} months` : ""].filter(Boolean).join("  ");
-    return `${n}. ${tpl.config.bilingual && i.name_si ? `${i.name_si} (${i.description})` : i.description}${extra ? `\n   ${extra}` : ""}`;
-  };
-  const amt = (i: Row) => money(i.line_total_cents - (s.tax_inclusive ? 0 : i.tax_cents) + i.discount_cents);
-  if (roll) (s.items as Row[]).forEach((i, n) => {
-    p.text(name(i, n + 1), { bold: true });
-    p.pair(`   ${qty(i.qty_micro)} ${i.unit_symbol ?? ""} x ${money(i.unit_price_cents)}`, amt(i));
-    if (i.discount_cents) p.pair(`   ${L("Discount")}`, `-${money(i.discount_cents)}`);
-  });
-  else {
-    p.cols([{ text: t("Item"), w: 0.46, bold: true }, { text: t("Qty"), w: 0.14, align: "right", bold: true }, { text: t("Price"), w: 0.14, align: "right", bold: true }, { text: t("Discount"), w: 0.12, align: "right", bold: true }, { text: t("Amount"), w: 0.14, align: "right", bold: true }], { shade: true });
-    (s.items as Row[]).forEach((i, n) => p.cols([{ text: name(i, n + 1), w: 0.46 }, { text: `${qty(i.qty_micro)} ${i.unit_symbol ?? ""}`, w: 0.14, align: "right" }, { text: money(i.unit_price_cents), w: 0.14, align: "right" }, { text: i.discount_cents ? money(i.discount_cents) : "", w: 0.12, align: "right" }, { text: money(i.line_total_cents - (s.tax_inclusive ? 0 : i.tax_cents)), w: 0.14, align: "right" }]).space(0.2));
+  const f = PAPER[tpl.paper_format], roll = f.h === 0, c = tpl.config, k = c.fontScale / 100, W = words(c.lang), sym = cfg.business.currency_symbol;
+  const p = new Paper(f.w, Math.round((roll ? (f.w < 500 ? 20 : 25) : tpl.paper_format === "A5" ? 27 : 31) * k), roll ? 6 : tpl.paper_format === "A5" ? 70 : 100);
+  const items = s.items as Row[], pays = s.payments as Row[], credit = pays.find((x) => x.payment_method === "CREDIT"), saved = s.line_discount_cents + s.invoice_discount_cents;
+  const cutPrice = items.some((i) => i.discount_cents > 0), total = (i: Row) => i.line_total_cents - (s.tax_inclusive ? 0 : i.tax_cents), our = (i: Row) => (i.qty_micro ? Math.round(i.unit_price_cents - (i.discount_cents * 1_000_000) / i.qty_micro) : i.unit_price_cents);
+  const name = (i: Row) => { const extra = [i.serial_no && `S/N ${i.serial_no}`, i.batches && `Batch ${i.batches}`, i.serial_no && i.warranty_months ? `${W("warranty")} ${i.warranty_months} ${W("months")}` : ""].filter(Boolean).join("  "); const n = c.lang === "si" ? i.name_si || i.description : c.lang === "both" && i.name_si ? `${i.name_si} / ${i.description}` : i.description; return extra ? `${n}\n${extra}` : n; };
+  const q = (i: Row) => `${qty(i.qty_micro)} ${i.unit_symbol ?? ""}`.trim(), units = [...new Set(items.map((i) => i.unit_symbol ?? ""))], sumQty = units.length === 1 ? qty(items.reduce((a, i) => a + i.qty_micro, 0)) : null;
+  const sums: [string, string][] = [];
+  if (saved || s.tax_cents || s.extra_charges_cents) sums.push([W("subtotal"), money(s.subtotal_cents)]);
+  if (s.line_discount_cents) sums.push([W("itemDisc"), `-${money(s.line_discount_cents)}`]);
+  if (s.invoice_discount_cents) sums.push([W("billDisc"), `-${money(s.invoice_discount_cents)}`]);
+  if (s.tax_cents) sums.push([`${W("tax")}${s.tax_inclusive ? ` (${W("included")})` : ""}`, money(s.tax_cents)]);
+  if (s.extra_charges_cents) sums.push([W("extra"), money(s.extra_charges_cents)]);
+  const paid: [string, string, boolean][] = pays.map((x) => [`${W(x.payment_method in WORD ? (x.payment_method as Word) : "CASH")}${x.reference_no ? ` (${x.reference_no})` : ""}`, money(x.tendered_cents ?? x.amount_cents), false]);
+  if (s.change_cents) paid.push([W("change"), money(s.change_cents), true]);
+  for (const r of s.returns as Row[]) paid.push([`${r.return_number} ${W("refund")}`, `-${money(r.refund_total_cents)}`, false]);
+  if (credit && s.customer_balance_cents > 0) paid.push([W("owed"), money(s.customer_balance_cents), true]);
+  const status = ["VOIDED", "REVISED"].includes(s.status) ? `*** ${s.status} ***` : "", at = when(s.created_at, cfg.business.timezone);
+  const closing = [c.lang !== "si" && c.footer, c.lang !== "en" && c.footerSi].filter(Boolean) as string[];
+  const end = () => { if (s.notes) p.text(s.notes); if (roll && c.terms) p.text(c.terms, { k: 0.9 }); if (c.showBarcode) p.space(0.4).barcode(s.invoice_number, roll ? 56 : 66).text(s.invoice_number, { align: "center", k: 0.9 }); for (const x of closing) p.text(x, { align: "center", bold: true, k: 1.1 }); if (c.showCredit) p.space(0.3).text("TILLVORA POS | Harsh Apex", { align: "center", k: 0.82 }); };
+
+  if (roll) {
+    const tiny = f.w < 500;
+    if (duplicate) p.text(`*** ${W("copy")} ***`, { align: "center", bold: true });
+    if (status) p.text(status, { align: "center", bold: true, k: 1.3 });
+    await rollHead(p, cfg, tpl);
+    const big = () => p.rule(false).pair(W("total"), `${sym} ${money(s.net_total_cents)}`, true, c.lang === "both" ? 1.35 : 1.65).rule(false);
+    if (c.style === "simple") {
+      (tiny ? p.rule().text(s.invoice_number, { bold: true }).text(at) : p.rule().pair(s.invoice_number, at, true)).pair(`${W("cashier")}: ${s.cashier_name}`, s.pricing_mode === "WHOLESALE" ? W("wholesale") : "");
+      if (s.customer_name) p.text(`${W("customer")}: ${s.customer_name}${s.customer_phone ? `\n${W("tel")}: ${s.customer_phone}` : ""}`);
+      p.rule();
+      items.forEach((i, n) => { p.text(`${n + 1}. ${name(i)}`, { bold: true }).pair(`   ${q(i)} x ${money(i.unit_price_cents)}`, money(total(i) + i.discount_cents)); if (i.discount_cents) p.pair(`   ${W("discount")}`, `-${money(i.discount_cents)}`); });
+      p.rule(); sums.forEach(([a, b]) => p.pair(a, b)); big(); paid.forEach(([a, b, x]) => p.pair(a, b, x));
+      if (saved > 0) p.space(0.3).text(`${W("saved")}: ${sym} ${money(saved)}`, { align: "center", bold: true, k: 1.15 });
+      p.rule(); end(); return p.render(0);
+    }
+    const market = c.style === "market", head: Cell[] = cutPrice ? [{ text: W("qty"), w: 0.24 }, { text: W("marked"), w: 0.25, align: "right" }, { text: W("our"), w: 0.25, align: "right" }, { text: W("amount"), w: 0.26, align: "right" }] : [{ text: W("qty"), w: 0.32 }, { text: W("price"), w: 0.32, align: "right" }, { text: W("amount"), w: 0.36, align: "right" }];
+    const vals = (i: Row): Cell[] => (cutPrice ? [q(i), money(i.unit_price_cents), money(our(i)), money(total(i))] : [q(i), money(i.unit_price_cents), money(total(i))]).map((x, n) => ({ ...head[n], text: x }));
+    p.space(0.3);
+    if (!market) p.text(`** ${W(credit ? "creditBill" : "bill")} **`, { align: "center", bold: true, k: 1.25 }).space(0.2); else if (credit) p.text(W("creditBill"), { align: "center", bold: true, k: 1.25 });
+    if (market && !tiny && c.lang === "en") p.pair(`${W("billNo")}: ${s.invoice_number}`, at).pair(`${W("cashier")}: ${s.cashier_name}`, s.pricing_mode === "WHOLESALE" ? W("wholesale") : "");
+    else p.pair(`${W(market ? "billNo" : "no")}: ${s.invoice_number}`, "", true).text(`${W("date")}: ${at}`).text(`${W("cashier")}: ${s.cashier_name}${s.pricing_mode === "WHOLESALE" ? ` (${W("wholesale")})` : ""}`);
+    if (s.customer_name) p.text(`${W("customer")}: ${s.customer_name}${s.customer_phone ? `\n${W("tel")}: ${s.customer_phone}` : ""}`, { bold: true });
+    if (s.replaces_invoice) p.text(`${W("replaces")}: ${s.replaces_invoice}`);
+    p.space(0.35);
+    const hk = (c.lang === "both" ? 0.78 : c.lang === "si" && cutPrice ? 0.83 : 0.95) * (tiny && cutPrice ? 0.84 : 1);
+    if (market) p.cols(head.map((x) => ({ ...x, bold: true })), { k: hk, box: true, px: 5, py: 5 }); else p.rule(false).cols(head.map((x) => ({ ...x, bold: true })), { k: hk }).rule(false);
+    for (const i of items) { p.text(name(i), { bold: true, k: 1.04 }); if (market) p.cols(vals(i), { px: 4, under: "#000", py: 1 }); else p.cols(vals(i)).space(0.25); }
+    if (!market) p.rule(); else p.space(0.3);
+    sums.forEach(([a, b]) => (market ? p.cols([{ text: a, w: 0.6 }, { text: b, w: 0.4, align: "right" }], { under: "#000" }) : p.pair(a, b)));
+    big();
+    paid.forEach(([a, b, x]) => p.pair(a, b, x, 1.08));
+    p.space(0.2).pair(`${W("items")}: ${items.length}`, sumQty ? `${W("units")}: ${sumQty}` : "");
+    if (saved > 0) p.space(0.4).frame([{ s: `${market ? "" : "** "}${W("saved")}${market ? "" : " **"}`, k: 1.12, bold: true }, { s: `${sym} ${money(saved)}`, k: market ? 1.9 : 1.4, bold: true }], !market).space(0.3); else p.rule();
+    end(); return p.render(0);
   }
-  p.rule();
-  p.pair(L("Subtotal"), money(s.subtotal_cents));
-  if (s.line_discount_cents) p.pair(L("Item discounts"), `-${money(s.line_discount_cents)}`);
-  if (s.invoice_discount_cents) p.pair(L("Bill discount"), `-${money(s.invoice_discount_cents)}`);
-  if (s.tax_cents) p.pair(`${L("Tax")}${s.tax_inclusive ? " (included)" : ""}`, money(s.tax_cents));
-  if (s.extra_charges_cents) p.pair(L("Delivery / extra"), money(s.extra_charges_cents));
-  p.pair(L("TOTAL"), `${sym} ${money(s.net_total_cents)}`, true, 1.35);
-  for (const x of s.payments as Row[]) p.pair(`${methodName(x.payment_method)}${x.reference_no ? ` (${x.reference_no})` : ""}`, money(x.tendered_cents ?? x.amount_cents));
-  if (s.change_cents) p.pair(L("Change"), money(s.change_cents), true);
-  for (const r of s.returns as Row[]) p.pair(`${r.return_number} ${t("Refund")}`, `-${money(r.refund_total_cents)}`);
-  const saved = s.line_discount_cents + s.invoice_discount_cents;
-  if (saved > 0) p.space(0.3).text(`${L("You saved")}: ${sym} ${money(saved)}`, { align: "center", bold: true });
-  p.rule();
-  if (s.notes) p.text(s.notes);
-  if (tpl.config.showBarcode) p.space(0.3).barcode(s.invoice_number, roll ? 50 : 60);
-  if (tpl.config.footer) p.text(tpl.config.footer, { align: "center", bold: true });
-  if (tpl.config.footerSi) p.text(tpl.config.footerSi, { align: "center" });
+
+  // A4 and A5
+  if (duplicate || status) p.text([duplicate && `*** ${W("copy")} ***`, status].filter(Boolean).join("  "), { align: "right", bold: true });
+  await sheetHead(p, cfg, tpl, W("invoice"));
+  const grid = c.style === "classic", band = c.style === "market", soft = "#cfd6e1", px = p.size * 0.45, py = p.size * 0.3;
+  const who = [s.customer_name ?? "-", s.customer_address, s.customer_phone && `${W("phone")}: ${s.customer_phone}`, s.customer_tax_no && `${W("taxNo")}: ${s.customer_tax_no}`].filter(Boolean) as string[], facts: [string, string][] = [[W("no"), s.invoice_number], [W("date"), at], [W("cashier"), s.cashier_name]];
+  if (s.replaces_invoice) facts.push([W("replaces"), s.replaces_invoice]);
+  p.cols([{ text: W("billTo"), w: 0.5, bold: true, color: grid ? "#000" : c.accent }, { text: facts[0][0], w: 0.24, color: "#445" }, { text: facts[0][1], w: 0.26, align: "right", bold: true }]);
+  for (let n = 0; n < Math.max(who.length, facts.length - 1); n++) p.cols([{ text: who[n] ?? "", w: 0.5, bold: n === 0, k: n === 0 ? 1.1 : 1 }, { text: facts[n + 1]?.[0] ?? "", w: 0.24, color: "#445" }, { text: facts[n + 1]?.[1] ?? "", w: 0.26, align: "right" }]);
+  p.space(0.8);
+  const ws = cutPrice ? [0.07, 0.38, 0.14, 0.14, 0.12, 0.15] : [0.07, 0.45, 0.15, 0.16, 0.17], heads = ["#", W("item"), W("qty"), W("price"), ...(cutPrice ? [W("discount")] : []), W("amount")], al = (n: number): Align => (n === 0 ? "center" : n === 1 ? "left" : "right");
+  p.cols(heads.map((x, n) => ({ text: x, w: ws[n], align: al(n), bold: true, ...(grid ? { fill: "#e4e8ee" } : band ? { fill: c.accent, color: "#fff" } : { color: c.accent }) })), { px, py, grid, k: c.lang === "both" ? 0.86 : 1, under: !grid && !band ? c.accent : undefined });
+  const line = (v: string[]) => p.cols(v.map((x, n) => ({ text: x, w: ws[n], align: al(n) })), { px, py: py * 1.1, grid, under: grid ? undefined : soft });
+  items.forEach((i, n) => line([String(n + 1), name(i), q(i), money(i.unit_price_cents), ...(cutPrice ? [i.discount_cents ? money(i.discount_cents) : ""] : []), money(total(i))]));
+  if (grid) for (let n = items.length; n < (tpl.paper_format === "A5" ? 6 : 12); n++) line(ws.map(() => ""));
+  p.space(grid ? 0 : 0.6);
+  const sum = (a: string, b: string, o: Partial<Cell> = {}, kk = 1) => p.cols([{ text: "", w: 0.52 }, { text: a, w: 0.26, ...o }, { text: b, w: 0.22, align: "right", ...o }], { px, py: py * 0.75, k: kk });
+  if (grid) p.space(0.3);
+  sums.forEach(([a, b]) => sum(a, b));
+  sum(W("total"), `${sym} ${money(s.net_total_cents)}`, { bold: true, fill: grid ? "#000" : c.accent, color: "#fff" }, c.lang === "both" ? 1.02 : 1.2);
+  paid.forEach(([a, b, x]) => sum(a, b, { bold: x }));
+  if (saved > 0) p.space(0.4).text(`${W("saved")}: ${sym} ${money(saved)}`, { align: "right", bold: true });
+  if (s.notes) p.space(0.6).text(s.notes);
+  if (c.terms) p.space(0.8).text(W("terms"), { bold: true, k: 0.95 }).text(c.terms, { k: 0.92 });
+  p.space(3).cols([W("prepared"), W("checked"), W("received")].map((x, n) => ({ text: `..............................\n${x}`, w: 1 / 3, align: (["left", "center", "right"] as Align[])[n], k: c.lang === "both" ? 0.78 : 0.92 }))).space(0.8);
+  if (c.showBarcode) p.barcode(s.invoice_number, 60);
+  for (const x of closing) p.text(x, { align: "center", bold: true, k: 1.05 });
+  if (c.showCredit) p.text("TILLVORA POS | Harsh Apex", { align: "center", k: 0.78 });
   return p.render(f.h);
+}
+
+export const LANGS: [BillLang, string][] = [["si", "සිංහල"], ["en", "English"], ["both", "සිංහල + English"]];
+export const styleNames = (paper: string): [BillStyle, string][] => PAPER[paper].h ? [["market", "Colour band"], ["classic", "Full grid"], ["simple", "Clean"]] : [["classic", "Grocery"], ["market", "Supermarket"], ["simple", "Simple"]];
+/** The bill as a short message. Long bills list the first items and the total. */
+export function billText(s: Row, cfg: Row, l: BillLang): string {
+  const W = words(l), sym = cfg.business.currency_symbol, items = s.items as Row[], some = items.slice(0, 12);
+  const line = (i: Row) => `${(l === "si" && i.name_si) || i.description} x ${qty(i.qty_micro)} = ${money(i.line_total_cents)}`;
+  const make = (n: number) => [`*${cfg.business.store_name}*`, `${W("billNo")}: ${s.invoice_number}`, `${W("date")}: ${when(s.created_at, cfg.business.timezone)}`, "", ...some.slice(0, n).map(line), ...(items.length > n ? [`+ ${items.length - n}`] : []), "", `*${W("total")}: ${sym} ${money(s.net_total_cents)}*`, ...((s.payments as Row[]).some((p) => p.payment_method === "CREDIT") ? [`${W("CREDIT")}: ${money((s.payments as Row[]).find((p) => p.payment_method === "CREDIT")!.amount_cents)}`] : []), "", l === "en" ? "Thank you." : "ස්තූතියි."].join("\n");
+  let n = some.length;
+  while (n > 0 && encodeURIComponent(make(n)).length > 1750) n--;
+  return make(n);
+}
+
+/** A narrow slip of label and value lines on the receipt printer, such as the shift report. */
+export async function slip(cfg: Row, title: string, rows: [string, string, boolean?][], foot = ""): Promise<{ pages: HTMLCanvasElement[]; paper: string }> {
+  await fontsReady();
+  const base = activeTemplate(cfg), paper = PAPER[base.paper_format].h ? "THERMAL_80MM" : base.paper_format, f = PAPER[paper], p = new Paper(f.w, f.w < 500 ? 20 : 25, 6);
+  await rollHead(p, cfg, templateFor(cfg, paper)); p.rule(false).text(title, { align: "center", bold: true, k: 1.25 }).rule(false);
+  for (const [a, b, x] of rows) if (a) p.pair(a, b, x, x ? 1.15 : 1); else p.rule();
+  if (foot) p.space(0.5).text(foot); p.space(2).text("..............................", { align: "center" }).space(1);
+  return { pages: p.render(0), paper };
 }
 
 /** Quotations, delivery notes, purchase orders, statements and reports on A4 or A5. */
 export async function sheet(cfg: Row, o: { title: string; meta: [string, string][]; cols: { label: string; w: number; right?: boolean }[]; rows: string[][]; totals?: [string, string][]; foot?: string; paper?: string; sign?: boolean }): Promise<HTMLCanvasElement[]> {
   await fontsReady();
-  const f = PAPER[o.paper ?? "A4"];
-  const p = new Paper(f.w, 23, 90);
-  await head(p, cfg, activeTemplate(cfg), false);
-  p.rule(false).text(o.title, { bold: true, k: 1.5 });
-  for (const [a, b] of o.meta) if (b) p.cols([{ text: a, w: 0.22 }, { text: b, w: 0.78, bold: true }]);
-  p.space();
-  const c = (r: string[], bold = false) => o.cols.map((x, i) => ({ text: r[i] ?? "", w: x.w, align: (x.right ? "right" : "left") as Align, bold }));
-  p.cols(c(o.cols.map((x) => x.label), true), { shade: true }).space(0.2);
-  for (const r of o.rows) p.cols(c(r)).space(0.2);
-  p.rule(false);
-  o.totals?.forEach(([a, b], i) => p.cols([{ text: a, w: 0.7, align: "right", bold: i === o.totals!.length - 1 }, { text: b, w: 0.3, align: "right", bold: i === o.totals!.length - 1 }], { k: i === o.totals!.length - 1 ? 1.15 : 1 }));
+  const paper = o.paper ?? "A4", f = PAPER[paper], tpl = templateFor(cfg, paper), c = tpl.config, W = words(c.lang), p = new Paper(f.w, paper === "A5" ? 24 : 27, paper === "A5" ? 70 : 100), grid = c.style === "classic", band = c.style === "market", px = p.size * 0.35, py = p.size * 0.26;
+  await sheetHead(p, cfg, tpl, o.title);
+  for (const [a, b] of o.meta) if (b) p.cols([{ text: a, w: 0.24, color: "#445" }, { text: b, w: 0.76, bold: true }]);
+  p.space(0.8);
+  p.cols(o.cols.map((x) => ({ text: x.label, w: x.w, align: (x.right ? "right" : "left") as Align, bold: true, ...(grid ? { fill: "#e4e8ee" } : band ? { fill: c.accent, color: "#fff" } : { color: c.accent }) })), { px, py, grid, under: !grid && !band ? c.accent : undefined });
+  for (const r of o.rows) p.cols(o.cols.map((x, i) => ({ text: r[i] ?? "", w: x.w, align: (x.right ? "right" : "left") as Align })), { px, py, grid, under: grid ? undefined : "#cfd6e1" });
+  p.space(0.5);
+  o.totals?.forEach(([a, b], i) => { const last = i === o.totals!.length - 1, t = last ? { bold: true, fill: grid ? "#000" : c.accent, color: "#fff" } : {}; p.cols([{ text: "", w: 0.5 }, { text: a, w: 0.27, ...t }, { text: b, w: 0.23, align: "right", ...t }], { px, py, k: last ? 1.12 : 1 }); });
   if (o.foot) p.space().text(o.foot);
-  if (o.sign) p.space(4).cols([{ text: "........................................\nPrepared by", w: 0.5 }, { text: "........................................\nReceived by", w: 0.5, align: "right" }]);
+  if (o.sign) p.space(4).cols([{ text: `........................................\n${W("prepared")}`, w: 0.5 }, { text: `........................................\n${W("received")}`, w: 0.5, align: "right" }]);
   return p.render(f.h);
 }
 

@@ -11,7 +11,7 @@ def put(src, name, widths, q=80, box=None, avif=False):
         i.save(f"{OUT}{name}-{w}.webp", quality=q, method=5)
         if avif: i.save(f"{OUT}{name}-{w}.avif", quality=62, speed=5)
 for f in glob.glob("tillvora-pos/test-results/site/*.png"): put(f, "app-" + os.path.basename(f)[:-4], [720, 1366, 2048], 82)
-for n in ("setup", "store", "owner"): put(f"tillvora-pos/test-results/site/{n}.png", f"app-{n}-c", [480, 960], 84, box=(350, 126, 1700, 1026))
+for n in ("setup", "store", "owner"): put(f"tillvora-pos/test-results/site/{n}.png", f"app-{n}-c", [480, 960], 84, box=(350, 96, 1700, 996))
 put(f"{M}/02-hero/hero-01-dark-studio-pos-desktop-2560x1440.png", "hero", [900, 1500, 2200], 82, avif=True)
 put(f"{M}/02-hero/hero-01-dark-studio-pos-desktop-2560x1440.png", "hero-m", [500, 900], 82, box=(740, 160, 2460, 1330), avif=True)
 put(f"{M}/02-hero/hero-03-srilankan-retail-checkout-desktop-2560x1440.png", "counter", [800, 1600], 76)

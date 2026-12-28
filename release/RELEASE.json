@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "build": 3,
-  "notes": "First release for sale.\nBilling, stock, purchases, customers, suppliers, shifts, reports, labels and backups.\nSinhala and English. Works without internet.",
+  "version": "1.2.0",
+  "build": 4,
+  "notes": "New bill designs in Sinhala, English or both, for 58 mm, 80 mm, A5 and A4.\nLarger text on every screen, with a text size button.\nQuick item tiles, cash note buttons, last bill, and bills on WhatsApp.\nPrinted shift reports and a new dashboard.",
   "requirements": "64-bit Windows 10 or 11, 4 GB memory, 1 GB free space"
 }

@@ -1,7 +1,7 @@
 /** Drives the real screens against the real Rust engine and a real SQLite file. No mocked data. */
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -57,7 +57,7 @@ test("first-time setup", async () => {
 
 test("a new store shows zero everywhere", async () => {
   await nav("Dashboard");
-  await expect(page.getByText("No sales yet.")).toBeVisible();
+  await expect(page.getByText("No sales yet.").first()).toBeVisible();
   await nav("Products & stock");
   await expect(page.getByText("No products yet.")).toBeVisible();
 });
@@ -114,6 +114,41 @@ test("scan, sell 250 g and soap, cash and change", async () => {
   await expect(page.getByText(/Saved to .*INV-000001\.pdf/)).toBeVisible();
   await page.keyboard.press("Escape");
   expect(readdirSync(join(dir, "Reports"))).toContain("INV-000001.pdf");
+});
+
+test("quick items, cash notes, last bill, text size and WhatsApp", async () => {
+  await nav("Billing");
+  await page.getByTestId("tiles").getByRole("button", { name: /Sunlight Soap/ }).click();
+  await page.getByTestId("tiles").getByRole("button", { name: /Sunlight Soap/ }).click();
+  await expect(page.getByTestId("net-total")).toHaveText("241.00");
+  await page.getByTestId("line").first().getByLabel("Less").click();
+  await expect(page.getByTestId("net-total")).toHaveText("120.50");
+  await page.getByRole("button", { name: "500", exact: true }).click();
+  await expect(page.getByLabel("CASH amount")).toHaveValue("500.00");
+  await page.keyboard.press("F3");
+  await dlg().getByRole("button", { name: "Clear bill" }).click();
+  await page.getByRole("button", { name: "Last bill" }).click();
+  await expect(page.getByRole("dialog", { name: "INV-000001" })).toBeVisible();
+  await page.evaluate(() => { window.open = (u) => { document.title = String(u); return null; }; });
+  await dlg().getByRole("button", { name: "WhatsApp" }).click();
+  await dlg().getByLabel("Phone").fill("077 123 4567");
+  await dlg().getByRole("button", { name: "Open WhatsApp" }).click();
+  await expect(page).toHaveTitle(/^https:\/\/wa\.me\/94771234567\?text=.*INV-000001.*301\.00/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const px = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const before = await px();
+  for (const w of [[1100, 640], [1366, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width: w[0], height: w[1] });
+    for (let i = 0; i < 4; i++) {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      await expect(page.getByRole("button", { name: /Save & print/ })).toBeInViewport({ ratio: 1 });
+      if (i === 0 || i === 2) await shot(`size-${w[0]}-${i}`);
+      await page.getByRole("button", { name: "Text size" }).click();
+    }
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  expect(await px()).toBe(before);
 });
 
 test("too much stock is refused on screen and by the engine", async () => {
@@ -278,10 +313,37 @@ test("shift, label and print design screens", async () => {
   await dlg().getByLabel("1000").fill("1");
   await dlg().getByRole("button", { name: "Close shift" }).click();
   await expect(dlg().getByText("Difference")).toBeVisible();
+  await page.evaluate(() => { window.print = () => { document.title = `shift-${document.querySelectorAll("#print-root img").length}`; }; });
+  await dlg().getByRole("button", { name: "Print shift report" }).click();
+  await expect(page).toHaveTitle("shift-1");
   await page.keyboard.press("Escape");
   await nav("Print design");
   await page.waitForTimeout(600);
   await shot("11-receipt-design");
+  // Every design, language and paper draws, and each paper keeps its own saved design
+  const design = page.getByRole("group", { name: "Bill language" });
+  for (const paper of ["THERMAL_58MM", "THERMAL_80MM", "A5", "A4"]) {
+    await page.getByLabel("Paper").selectOption(paper);
+    for (const style of [0, 1, 2]) for (const l of ["සිංහල", "English", "සිංහල + English"]) {
+      await page.locator("button[aria-pressed]:has(canvas)").nth(style).click();
+      await design.getByRole("button", { name: l, exact: true }).click();
+      await page.waitForTimeout(260);
+      const c = page.locator("canvas").last();
+      expect(await c.evaluate((e: HTMLCanvasElement) => { const d = e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) n++; return n; })).toBeGreaterThan(5000);
+      writeFileSync(`${SHOTS}/bill-${paper}-${style}-${l === "English" ? "en" : l === "සිංහල" ? "si" : "both"}.png`, Buffer.from((await c.evaluate((e: HTMLCanvasElement) => e.toDataURL("image/png"))).split(",")[1], "base64"));
+    }
+  }
+  await page.locator("button[aria-pressed]:has(canvas)").nth(0).click();
+  await page.getByRole("button", { name: "Save this design" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.getByLabel("Paper").selectOption("THERMAL_80MM");
+  await page.locator("button[aria-pressed]:has(canvas)").nth(1).click();
+  await page.getByRole("button", { name: "Save this design" }).click();
+  await expect(page.getByText("Saved.").last()).toBeVisible();
+  await page.getByLabel("Paper").selectOption("A4");
+  await expect(page.locator("button[aria-pressed]:has(canvas)").nth(0)).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Paper").selectOption("THERMAL_80MM");
+  await expect(page.locator("button[aria-pressed]:has(canvas)").nth(1)).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("tab", { name: "Barcode labels" }).click();
   await page.getByRole("button", { name: /Sunlight Soap/ }).click();
   await page.waitForTimeout(500);

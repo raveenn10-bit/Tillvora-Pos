@@ -366,6 +366,22 @@ pub fn shift_status(ctx: &Ctx) -> AppResult<Value> {
     Ok(json!({ "current": cur, "history": rows(c, "SELECT s.*, u.full_name AS cashier_name FROM cashier_shifts s JOIN users u ON u.id = s.cashier_id WHERE s.business_id = ?1 AND s.status = 'CLOSED' AND (?2 = 1 OR s.cashier_id = ?3) ORDER BY s.id DESC LIMIT 60", params![ctx.me.business_id, all as i64, ctx.me.user_id])? }))
 }
 
+/// Everything a shift report prints. A cashier sees their own shifts; managers see all of them.
+pub fn shift_report(ctx: &Ctx, id: i64) -> AppResult<Value> {
+    let c = &*ctx.conn;
+    let mut s = row(
+        c,
+        "SELECT s.*, u.full_name AS cashier_name FROM cashier_shifts s JOIN users u ON u.id = s.cashier_id WHERE s.id = ?1 AND s.business_id = ?2 AND (?3 = 1 OR s.cashier_id = ?4)",
+        params![id, ctx.me.business_id, ctx.me.can("reports.financial") as i64, ctx.me.user_id],
+    )?
+    .ok_or_else(|| AppError::Validation("Unknown shift".into()))?;
+    s["sales"] = row(c, "SELECT COUNT(*) AS invoices, COALESCE(SUM(net_total_cents), 0) AS net_cents, COALESCE(SUM(line_discount_cents + invoice_discount_cents), 0) AS discount_cents FROM sales WHERE shift_id = ?1 AND status NOT IN ('VOIDED','REVISED')", [id])?.unwrap();
+    s["voided"] = scalar(c, "SELECT COUNT(*) FROM sales WHERE shift_id = ?1 AND status = 'VOIDED'", [id])?.into();
+    s["payments"] = rows(c, "SELECT x.payment_method AS method, COUNT(*) AS n, SUM(x.amount_cents) AS amount_cents FROM sale_payments x JOIN sales s ON s.id = x.sale_id WHERE s.shift_id = ?1 AND s.status NOT IN ('VOIDED','REVISED') GROUP BY x.payment_method ORDER BY amount_cents DESC", [id])?.into();
+    s["moves"] = rows(c, "SELECT movement_type AS kind, SUM(amount_cents) AS amount_cents FROM cash_movements WHERE shift_id = ?1 GROUP BY movement_type ORDER BY MIN(id)", [id])?.into();
+    Ok(s)
+}
+
 pub fn shift_open(ctx: &mut Ctx, opening: i64) -> AppResult<Value> {
     nonneg(opening, "Opening cash")?;
     let (biz, user) = (ctx.me.business_id, ctx.me.user_id);

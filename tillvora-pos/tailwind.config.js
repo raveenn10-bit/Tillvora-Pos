@@ -5,6 +5,7 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      fontSize: { tiny: ["0.75rem", "1.05rem"], xs: ["0.84rem", "1.2rem"], sm: ["0.94rem", "1.35rem"] },
       colors: {
         navy: {
           950: "#081222",

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { BarChart3, FileText, HardDrive, Languages, LayoutDashboard, Lock, LogOut, Maximize2, Moon, Package, Printer, ReceiptText, Settings2, ShoppingCart, Sun, Truck, UserRound, Users, Wallet, Wrench } from "lucide-react";
-import { useApp, type Screen } from "@/store";
+import { BarChart3, FileText, HardDrive, ALargeSmall, Languages, LayoutDashboard, Lock, LogOut, Maximize2, Moon, Package, Printer, ReceiptText, Settings2, ShoppingCart, Sun, Truck, UserRound, Users, Wallet, Wrench } from "lucide-react";
+import { SIZES, useApp, type Screen } from "@/store";
 import { available, call, setAuthHandler } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { ApprovalHost, Note } from "@/ui";
@@ -65,11 +65,12 @@ export const App: React.FC = () => {
   return (
     <div className="h-screen flex flex-col">
       {!s.full && (
-        <header className="h-10 shrink-0 px-3 bg-navy-950 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm min-w-0"><img src="/branding/tillvora-icon.png" alt="" className="w-6 h-6" /><b className="tracking-wide">TILLVORA</b><span className="text-slate-300 truncate">{s.config.business.store_name}</span>{!!s.config.business.is_demo && <span className="rounded bg-amber-400 text-slate-900 px-1.5 text-[11px] font-semibold">Demo data</span>}</div>
+        <header className="h-12 shrink-0 px-3 bg-navy-950 text-white flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm min-w-0"><img src="/branding/tillvora-icon.png" alt="" className="w-7 h-7" /><b className="tracking-wide">TILLVORA</b><span className="text-slate-300 truncate">{s.config.business.store_name}</span>{!!s.config.business.is_demo && <span className="rounded bg-amber-400 text-slate-900 px-1.5 text-tiny font-semibold">Demo data</span>}</div>
           <div className="flex items-center gap-1">
             <span className="text-xs text-slate-300 mr-2">{s.config.session.full_name}</span>
             <button type="button" className={icon} onClick={() => s.set({ lang: s.lang === "en" ? "si" : "en" })}><Languages className="w-4 h-4" />{s.lang === "en" ? "සිංහල" : "English"}</button>
+            <button type="button" className={icon} title={t("Text size")} aria-label="Text size" onClick={() => s.set({ size: SIZES[(SIZES.indexOf(s.size) + 1) % SIZES.length] })}><ALargeSmall className="w-5 h-5" />{Math.round(s.size * 100)}%</button>
             <button type="button" className={icon} aria-label="Light or dark" onClick={() => s.set({ theme: s.theme === "light" ? "dark" : "light" })}>{s.theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}</button>
             <button type="button" className={icon} aria-label="Full-screen billing" onClick={() => s.set({ full: true, screen: "pos" })}><Maximize2 className="w-4 h-4" /></button>
             <button type="button" className={icon} onClick={() => call("lock").then(s.signOut)}><Lock className="w-4 h-4" />{t("Lock")}</button>

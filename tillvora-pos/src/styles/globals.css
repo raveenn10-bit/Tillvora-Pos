@@ -7,7 +7,10 @@
 @tailwind utilities;
 
 @layer base {
-  html, body, #root { height: 100%; overflow: hidden; font-size: 14px; }
+  html, body, #root { height: 100%; overflow: hidden; }
+  /* Follows the width of the screen, then the size the user picked in the top bar */
+  html { font-size: calc(clamp(15px, 0.94vw, 21px) * var(--ui, 1)); }
+  body { font-size: 1rem; }
   body { @apply bg-slate-100 text-slate-900 dark:bg-navy-950 dark:text-slate-100; }
   :focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
   .dark :focus-visible { outline-color: #7db0ff; }
@@ -27,8 +30,10 @@
   .td { @apply px-2.5 py-2 align-top; }
   .row { @apply flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-blue-50 dark:hover:bg-slate-800; }
   .nav { @apply flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs font-medium text-slate-300 hover:bg-navy-800 hover:text-white; }
+  .tile { @apply flex min-h-[5.4rem] flex-col items-start rounded-lg border border-slate-200 bg-white p-2.5 text-left text-sm shadow-sm transition-colors hover:border-blue-500 hover:bg-blue-50 active:bg-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700; }
+  .step { @apply flex h-8 w-8 shrink-0 items-center justify-center rounded border border-slate-300 bg-slate-50 text-slate-700 hover:border-blue-500 hover:bg-blue-50 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200; }
   .fkey { @apply flex items-center justify-center gap-1.5 rounded bg-navy-800 px-2 py-2.5 text-xs font-semibold text-slate-100 hover:bg-navy-700 disabled:opacity-45; }
-  .tag { @apply inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200; }
+  .tag { @apply inline-block rounded bg-slate-200 px-1.5 py-0.5 text-tiny font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200; }
 }
 #print-root { display: none; }
 @media print {

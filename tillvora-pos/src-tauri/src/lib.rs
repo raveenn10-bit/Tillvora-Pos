@@ -14,6 +14,25 @@ async fn core_invoke(state: tauri::State<'_, Shared>, cmd: String, args: Value) 
     tauri::async_runtime::spawn_blocking(move || core.invoke(&cmd, args)).await.unwrap_or_else(|e| Err(AppError::BusinessRule(format!("The operation stopped unexpectedly: {e}"))))
 }
 
+/// Opens the customer's WhatsApp chat with the bill text filled in. Nothing is sent until the user presses send.
+#[tauri::command]
+fn open_whatsapp(phone: String, text: String) -> Result<(), AppError> {
+    let bad = || AppError::Validation("Check the phone number".into());
+    if !(8..=15).contains(&phone.len()) || !phone.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    // The text arrives percent-encoded, so nothing but these characters can reach the system
+    if text.len() > 1800 || !text.bytes().all(|b| b.is_ascii_alphanumeric() || b"%-_.~!*'()".contains(&b)) {
+        return Err(AppError::Validation("The message is too long".into()));
+    }
+    let url = format!("https://wa.me/{phone}?text={text}");
+    #[cfg(windows)]
+    let run = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &url]).spawn();
+    #[cfg(not(windows))]
+    let run = std::process::Command::new("xdg-open").arg(&url).spawn();
+    run.map(|_| ()).map_err(|e| AppError::BusinessRule(format!("WhatsApp could not be opened: {e}")))
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         // Two windows writing to one till would confuse shifts and drafts; a second launch shows the first window
@@ -24,7 +43,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![core_invoke])
+        .invoke_handler(tauri::generate_handler![core_invoke, open_whatsapp])
         .setup(|app| {
             match DataDirectories::resolve().and_then(Core::open) {
                 Ok(core) => {
