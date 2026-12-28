@@ -11,3 +11,5 @@ target/
 *.db-shm
 __pycache__/
 test-results/
+tillvora-pos/src-tauri/gen/
+*.tsbuildinfo

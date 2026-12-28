@@ -1,0 +1,106 @@
+{
+  "note": "Public test data. Verified by the Rust desktop engine and the TypeScript Worker.",
+  "key_id": "vector-1",
+  "public_key": "TdDWaBgnL81AQjHZk4zDIAZUyFlaRRvMDLLHoCbbQOE",
+  "private_seed": "VElMTFZPUkEtUFVCTElDLVRFU1QtVkVDVE9SLVNFRUQ",
+  "canonical": [
+    {
+      "value": {
+        "10": -5,
+        "b": 1,
+        "a": [
+          true,
+          null,
+          "x\"\n"
+        ]
+      },
+      "text": "{\"10\":-5,\"a\":[true,null,\"x\\\"\\n\"],\"b\":1}"
+    },
+    {
+      "value": {
+        "si": "ශ්‍රී ලංකා",
+        "u": "\u0001é"
+      },
+      "text": "{\"si\":\"ශ්‍රී ලංකා\",\"u\":\"\\u0001é\"}"
+    }
+  ],
+  "license": {
+    "type": "license",
+    "schema_version": 1,
+    "product_id": "tillvora-pos",
+    "license_id": "lic_vector",
+    "activation_id": "act_vector",
+    "edition": "professional",
+    "features": [
+      "multi_user",
+      "සිංහල"
+    ],
+    "max_major_version": 1,
+    "updates_until": null,
+    "issued_at": 1798416000,
+    "device_binding": "abababababababababababababababababababababababababababababababab",
+    "environment": "test"
+  },
+  "envelopes": [
+    {
+      "name": "valid",
+      "valid": true,
+      "envelope": {
+        "format": "tillvora-license-v1",
+        "key_id": "vector-1",
+        "payload": "eyJhY3RpdmF0aW9uX2lkIjoiYWN0X3ZlY3RvciIsImRldmljZV9iaW5kaW5nIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImVkaXRpb24iOiJwcm9mZXNzaW9uYWwiLCJlbnZpcm9ubWVudCI6InRlc3QiLCJmZWF0dXJlcyI6WyJtdWx0aV91c2VyIiwi4LeD4LeS4LaC4LeE4La9Il0sImlzc3VlZF9hdCI6MTc5ODQxNjAwMCwibGljZW5zZV9pZCI6ImxpY192ZWN0b3IiLCJtYXhfbWFqb3JfdmVyc2lvbiI6MSwicHJvZHVjdF9pZCI6InRpbGx2b3JhLXBvcyIsInNjaGVtYV92ZXJzaW9uIjoxLCJ0eXBlIjoibGljZW5zZSIsInVwZGF0ZXNfdW50aWwiOm51bGx9",
+        "signature": "nUpW9lwULdzgamorKbka3ZwIItNnrAagNR0uvGZNPg8bWXYP1EqyWxLChBPTVtxF91xolEGSQ0aNzvGMv-29Cw"
+      }
+    },
+    {
+      "name": "changed payload",
+      "valid": false,
+      "envelope": {
+        "format": "tillvora-license-v1",
+        "key_id": "vector-1",
+        "payload": "eyJhYARpdmF0aW9uX2lkIjoiYWN0X3ZlY3RvciIsImRldmljZV9iaW5kaW5nIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImVkaXRpb24iOiJwcm9mZXNzaW9uYWwiLCJlbnZpcm9ubWVudCI6InRlc3QiLCJmZWF0dXJlcyI6WyJtdWx0aV91c2VyIiwi4LeD4LeS4LaC4LeE4La9Il0sImlzc3VlZF9hdCI6MTc5ODQxNjAwMCwibGljZW5zZV9pZCI6ImxpY192ZWN0b3IiLCJtYXhfbWFqb3JfdmVyc2lvbiI6MSwicHJvZHVjdF9pZCI6InRpbGx2b3JhLXBvcyIsInNjaGVtYV92ZXJzaW9uIjoxLCJ0eXBlIjoibGljZW5zZSIsInVwZGF0ZXNfdW50aWwiOm51bGx9",
+        "signature": "nUpW9lwULdzgamorKbka3ZwIItNnrAagNR0uvGZNPg8bWXYP1EqyWxLChBPTVtxF91xolEGSQ0aNzvGMv-29Cw"
+      }
+    },
+    {
+      "name": "changed signature",
+      "valid": false,
+      "envelope": {
+        "format": "tillvora-license-v1",
+        "key_id": "vector-1",
+        "payload": "eyJhY3RpdmF0aW9uX2lkIjoiYWN0X3ZlY3RvciIsImRldmljZV9iaW5kaW5nIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImVkaXRpb24iOiJwcm9mZXNzaW9uYWwiLCJlbnZpcm9ubWVudCI6InRlc3QiLCJmZWF0dXJlcyI6WyJtdWx0aV91c2VyIiwi4LeD4LeS4LaC4LeE4La9Il0sImlzc3VlZF9hdCI6MTc5ODQxNjAwMCwibGljZW5zZV9pZCI6ImxpY192ZWN0b3IiLCJtYXhfbWFqb3JfdmVyc2lvbiI6MSwicHJvZHVjdF9pZCI6InRpbGx2b3JhLXBvcyIsInNjaGVtYV92ZXJzaW9uIjoxLCJ0eXBlIjoibGljZW5zZSIsInVwZGF0ZXNfdW50aWwiOm51bGx9",
+        "signature": "nUpW9AwULdzgamorKbka3ZwIItNnrAagNR0uvGZNPg8bWXYP1EqyWxLChBPTVtxF91xolEGSQ0aNzvGMv-29Cw"
+      }
+    },
+    {
+      "name": "unknown key",
+      "valid": false,
+      "envelope": {
+        "format": "tillvora-license-v1",
+        "key_id": "vector-2",
+        "payload": "eyJhY3RpdmF0aW9uX2lkIjoiYWN0X3ZlY3RvciIsImRldmljZV9iaW5kaW5nIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImVkaXRpb24iOiJwcm9mZXNzaW9uYWwiLCJlbnZpcm9ubWVudCI6InRlc3QiLCJmZWF0dXJlcyI6WyJtdWx0aV91c2VyIiwi4LeD4LeS4LaC4LeE4La9Il0sImlzc3VlZF9hdCI6MTc5ODQxNjAwMCwibGljZW5zZV9pZCI6ImxpY192ZWN0b3IiLCJtYXhfbWFqb3JfdmVyc2lvbiI6MSwicHJvZHVjdF9pZCI6InRpbGx2b3JhLXBvcyIsInNjaGVtYV92ZXJzaW9uIjoxLCJ0eXBlIjoibGljZW5zZSIsInVwZGF0ZXNfdW50aWwiOm51bGx9",
+        "signature": "nUpW9lwULdzgamorKbka3ZwIItNnrAagNR0uvGZNPg8bWXYP1EqyWxLChBPTVtxF91xolEGSQ0aNzvGMv-29Cw"
+      }
+    },
+    {
+      "name": "wrong format",
+      "valid": false,
+      "envelope": {
+        "format": "tillvora-license-v0",
+        "key_id": "vector-1",
+        "payload": "eyJhY3RpdmF0aW9uX2lkIjoiYWN0X3ZlY3RvciIsImRldmljZV9iaW5kaW5nIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImVkaXRpb24iOiJwcm9mZXNzaW9uYWwiLCJlbnZpcm9ubWVudCI6InRlc3QiLCJmZWF0dXJlcyI6WyJtdWx0aV91c2VyIiwi4LeD4LeS4LaC4LeE4La9Il0sImlzc3VlZF9hdCI6MTc5ODQxNjAwMCwibGljZW5zZV9pZCI6ImxpY192ZWN0b3IiLCJtYXhfbWFqb3JfdmVyc2lvbiI6MSwicHJvZHVjdF9pZCI6InRpbGx2b3JhLXBvcyIsInNjaGVtYV92ZXJzaW9uIjoxLCJ0eXBlIjoibGljZW5zZSIsInVwZGF0ZXNfdW50aWwiOm51bGx9",
+        "signature": "nUpW9lwULdzgamorKbka3ZwIItNnrAagNR0uvGZNPg8bWXYP1EqyWxLChBPTVtxF91xolEGSQ0aNzvGMv-29Cw"
+      }
+    },
+    {
+      "name": "signed but not canonical",
+      "valid": false,
+      "envelope": {
+        "format": "tillvora-license-v1",
+        "key_id": "vector-1",
+        "payload": "eyJ0eXBlIjoibGljZW5zZSIsInNjaGVtYV92ZXJzaW9uIjoxLCJwcm9kdWN0X2lkIjoidGlsbHZvcmEtcG9zIiwibGljZW5zZV9pZCI6ImxpY192ZWN0b3IiLCJhY3RpdmF0aW9uX2lkIjoiYWN0X3ZlY3RvciIsImVkaXRpb24iOiJwcm9mZXNzaW9uYWwiLCJmZWF0dXJlcyI6WyJtdWx0aV91c2VyIiwi4LeD4LeS4LaC4LeE4La9Il0sIm1heF9tYWpvcl92ZXJzaW9uIjoxLCJ1cGRhdGVzX3VudGlsIjpudWxsLCJpc3N1ZWRfYXQiOjE3OTg0MTYwMDAsImRldmljZV9iaW5kaW5nIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImVudmlyb25tZW50IjoidGVzdCJ9",
+        "signature": "0cWIzvTOz5cIMHuc423HgAFBJr-pe8urllekfLn2z1_rXtmD-LYOzkfcrJTngZj7Y1MSVFRqE16SP-Hw_FbgAQ"
+      }
+    }
+  ]
+}

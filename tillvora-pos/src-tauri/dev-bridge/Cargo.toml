@@ -1,0 +1,11 @@
+[package]
+name = "tillvora-dev-bridge"
+version = "0.0.0"
+description = "DEVELOPMENT ONLY. Exposes tillvora-core on 127.0.0.1 so UI tests drive the real engine. Never bundled."
+edition = "2021"
+publish = false
+
+[dependencies]
+tillvora-core = { path = "../core" }
+tiny_http = "0.12"
+serde_json = "1"

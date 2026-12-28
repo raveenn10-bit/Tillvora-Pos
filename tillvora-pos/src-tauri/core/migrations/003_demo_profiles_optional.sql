@@ -55,7 +55,7 @@ FROM units u WHERE u.code = 'PCS';
 
 -- 5. Pharmacy: Paracetamol 500mg (batch & expiry tracked)
 INSERT OR IGNORE INTO products (id, business_id, product_code, name, generic_name, category_id, base_unit_id, purchase_unit_id, cost_per_base_cents, retail_price_cents, wholesale_price_cents, mrp_cents, current_stock_micro, reorder_level_micro, allow_fractional_qty, track_batches, strength, dosage_form)
-SELECT 7, 1, 'PHM-PARA500', 'Panadol 500mg Tablet', 'Paracetamol', 5, u.id, u.id, 400, 650, 550, 650, 200000000, 50000000, 0, 1, '500mg', 'Tablet'
+SELECT 7, 1, 'PHM-PARA500', 'Panadol 500mg Tablet', 'Paracetamol', 5, u.id, u.id, 400, 650, 550, 650, 220000000, 50000000, 0, 1, '500mg', 'Tablet'
 FROM units u WHERE u.code = 'TAB';
 
 -- 6. Electronics: Serialized Smartphone
