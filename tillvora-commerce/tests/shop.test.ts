@@ -37,10 +37,10 @@ beforeEach(async () => {
       let id = keys.get(k);
       if (!id) { id = `chk_${++n}`; keys.set(k, id); gw.set(id, { object: "checkout", id, mode: md, status: "open", url: `https://pay.payments.lk/${id}`, expiresAt: new Date(Date.now() + 18e5).toISOString(), payment: { id: `pay_${n}`, mode: md, status: "requires_payment_method", amountCents: b.amountCents - (gwMode === "mismatch" ? 1 : 0), currency: b.currency, reference: b.reference, checkoutId: id } }); }
       if (gwMode === "timeout") throw new Error("timeout");
-      return Response.json({ checkout: gw.get(id) }, { status: 201 });
+      return Response.json(gw.get(id), { status: 201 });
     }
     const c = gw.get(u.split("/").pop()!);
-    return c ? Response.json({ checkout: c }) : Response.json({ code: "NOT_FOUND" }, { status: 404 });
+    return c ? Response.json(c) : Response.json({ code: "NOT_FOUND" }, { status: 404 });
   });
 });
 async function publish(version = "1.1.0", state = "published") {

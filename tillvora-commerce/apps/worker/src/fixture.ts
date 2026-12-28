@@ -17,13 +17,13 @@ export async function fixtureFetch(e: Env, url: string, init: RequestInit): Prom
   const path = new URL(url).pathname, h = new Headers(init.headers);
   if (init.method === "POST" && path === "/v1/checkouts") {
     const key = `key:${await sha(h.get("Idempotency-Key") ?? "")}`, old = await read(e, key);
-    if (old) return Response.json({ checkout: view(e, (await read(e, old.id)) ?? old) }, { status: 201 });
+    if (old) return Response.json(view(e, (await read(e, old.id)) ?? old), { status: 201 });
     const c: Chk = { id: rid("chk"), pay: rid("pay"), body: JSON.parse(String(init.body)), status: "open", paid: "requires_payment_method", expires: now() + 1800 };
     await write(e, c.id, c); await write(e, key, c);
-    return Response.json({ checkout: view(e, c) }, { status: 201 });
+    return Response.json(view(e, c), { status: 201 });
   }
   const c = await read(e, path.split("/").pop()!);
-  return c ? Response.json({ checkout: view(e, c) }) : Response.json({ code: "NOT_FOUND" }, { status: 404 });
+  return c ? Response.json(view(e, c)) : Response.json({ code: "NOT_FOUND" }, { status: 404 });
 }
 export async function fixturePage(e: Env, id: string): Promise<Response> {
   const c = await read(e, id);

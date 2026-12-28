@@ -17,14 +17,15 @@ export class PaymentsLk {
     try {
       r = await this.fetcher(`${this.base}${path}`, { ...init, redirect: "manual", signal: AbortSignal.timeout(12_000), headers: { ...init.headers, Authorization: `Bearer ${this.key}`, "Content-Type": "application/json" } });
     } catch { throw new GatewayError(write ? "ambiguous" : "retry", "NETWORK"); }
-    const body = (await r.json().catch(() => null)) as { code?: string; checkout?: unknown } | null;
+    const body = (await r.json().catch(() => null)) as { code?: string } | null;
     if (!r.ok) {
       const code = String(body?.code ?? `HTTP_${r.status}`).slice(0, 60);
       if (r.status === 429) throw new GatewayError("retry", code);
       if (r.status >= 500 || (r.status === 409 && write)) throw new GatewayError(write ? "ambiguous" : "retry", code);
       throw new GatewayError([401, 403].includes(r.status) ? "config" : "rejected", code);
     }
-    const p = GatewayCheckout.safeParse(body?.checkout);
+    const p = GatewayCheckout.safeParse(body); // the API sends the checkout itself, with no wrapper
+    if (!p.success) console.error(JSON.stringify({ event: "gateway_shape", fields: p.error.issues.map((i) => i.path.join(".")).slice(0, 10) }));
     if (!p.success) throw new GatewayError(write ? "ambiguous" : "retry", "UNEXPECTED_RESPONSE");
     return p.data;
   }

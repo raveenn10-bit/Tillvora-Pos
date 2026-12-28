@@ -1,0 +1,6 @@
+import { expect, it } from "vitest";
+import { PaymentsLk } from "../packages/payments";
+// The documented answer to POST /v1/checkouts: the checkout itself, not wrapped, with many fields that are null at first.
+const doc = { object: "checkout", id: "chk_abcdefghijklmnopqrstuvwx", mode: "test", status: "open", url: "https://payments.lk/checkout/abc", expiresAt: "2026-09-18T09:44:05.000Z", payment: { object: "payment", id: "pay_abcdefghijklmnopqrstuvwx", mode: "test", status: "requires_payment_method", amountCents: 1500000, currency: "LKR", description: "x", reference: "ord_1", reference2: null, customer: null, card: null, refundedCents: 0, captureMethod: "automatic", checkoutId: "chk_abcdefghijklmnopqrstuvwx", fees: { feeCents: null }, succeededAt: null } };
+it("reads the documented checkout answer", async () => { const c = await new PaymentsLk("k", async () => Response.json(doc, { status: 201 })).create("{}", "key-12345678"); expect([c.id, c.payment.amountCents]).toEqual([doc.id, 1500000]); });
+it("refuses an answer in another shape", async () => { await expect(new PaymentsLk("k", async () => Response.json({ checkout: doc }, { status: 201 })).create("{}", "key-12345678")).rejects.toThrow("UNEXPECTED_RESPONSE"); });
