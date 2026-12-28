@@ -1,10 +1,23 @@
-# Printer Configuration Guide — TILLVORA POS
+# Printer setup
 
-## Supported Printing Path
-TILLVORA POS prints through **native Windows Print Spooler drivers** so any Windows-compatible 58 mm thermal receipt printer, 80 mm thermal receipt printer, 1/2/3-column thermal barcode label printer, or A4/A5 laser/inkjet printer works without proprietary vendor lock-in.
+## Receipt printer
+1. Connect the printer and install its Windows driver.
+2. Open **Print design** and choose the paper: 80 mm, 58 mm, A5 or A4.
+3. In **Settings**, choose the printer for receipts. Press **Test print**.
 
-> **Hardware Compatibility Note:** TILLVORA POS does **not** claim untested universal raw ESC/POS, TSPL, or ZPL byte-stream compatibility. Always install the official Windows printer driver supplied by your printer manufacturer (e.g., Xprinter, Epson, Rongta, TSC, Godex) and verify alignment using the **Test Print** button in **Invoice Designer** or **Barcode Labels**.
+The receipt is sent as a picture, so Sinhala prints even if the printer has no Sinhala letters. Direct printing works with printers that accept ESC/POS. For other printers, leave the receipt printer empty and use the Windows print window.
 
-## 3-Column Thermal Barcode Label Calibration
-1. Install your thermal label printer's Windows driver and set the media stock size (e.g., `105 mm × 23 mm` for three `33 mm × 21 mm` labels across with `2 mm` gaps).
-2. Open **Barcode Labels** in TILLVORA POS, choose **3-Col**, enter exact width/height/gap in millimetres, and run a 3-label calibration test print before printing bulk rolls.
+## Label printer
+1. In **Print design**, **Labels**, enter the width, height and gap of your labels in millimetres, and how many are across the roll.
+2. Print one test row. If it is out of place, adjust the gap by 0.5 mm and try again.
+
+Direct label printing works with printers that accept TSPL. Codes: EAN-13 and Code 128.
+
+## If nothing prints
+| What you see | What to do |
+|---|---|
+| Nothing comes out | Print a Windows test page. If that fails, the driver or cable is the problem |
+| Strange letters or many blank lines | The printer does not accept ESC/POS or TSPL. Use the Windows print window |
+| Text cut at the side | Choose the right paper width in Print design |
+
+No particular printer model has been tested yet. Test yours before you depend on it.

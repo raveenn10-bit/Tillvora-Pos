@@ -1,18 +1,20 @@
-# TILLVORA POS — Keyboard Shortcuts Guide
+# Keyboard shortcuts
 
-| Shortcut | Action |
-| :--- | :--- |
-| `F1` | Open Help & Shortcut Reference |
-| `F2` | Focus Barcode / Product Search Input |
-| `F3` | Clear Current Bill (with confirmation) |
-| `F4` | Hold Current Bill |
-| `F5` | Recall Held Bill |
-| `F6` | Select / Switch Customer |
-| `F7` | Focus Invoice Discount Input |
-| `F8` | Focus Payment / Cash Received Input |
-| `F9` | Finalize Sale & Print Invoice |
-| `F10` | Start New Invoice |
-| `Ctrl+R` | Retrieve Previous Invoice |
-| `Ctrl+P` | Print Current / Duplicate Invoice |
-| `Delete` | Remove Selected Line Item |
-| `Escape` | Close Active Dialog / Modal |
+These work on the billing screen.
+
+| Key | What it does |
+|---|---|
+| F1 | Help |
+| F2 | Go to the scan and search box |
+| F3 | Clear the bill (asks first) |
+| F4 | Hold the bill |
+| F5 | Held bills |
+| F6 | Choose a customer |
+| F7 | Bill discount. Type `10%` for a percentage or `50` for rupees |
+| F8 | Cash received |
+| F9 | Save and print |
+| F10 | New bill. The current one is held |
+| Delete | Remove the selected line |
+| Up / Down | Move through search results |
+| Ctrl+R | Find a saved invoice |
+| Esc | Close a window |

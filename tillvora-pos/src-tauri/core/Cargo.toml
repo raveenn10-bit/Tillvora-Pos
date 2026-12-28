@@ -7,7 +7,7 @@ edition = "2021"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-rusqlite = { version = "0.32.1", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 argon2 = { version = "0.5.3", features = ["std"] }
 rand = "0.8.5"
 chrono = { version = "0.4", features = ["serde"] }
@@ -15,14 +15,14 @@ chrono-tz = "0.10"
 sha2 = "0.10.8"
 hex = "0.4.3"
 base64 = "0.22"
-zip = { version = "2.2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 chacha20poly1305 = "0.10"
 csv = "1"
 calamine = "0.41.0"
-rust_xlsxwriter = "0.80"
+rust_xlsxwriter = "0.107"
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 
 [target.'cfg(windows)'.dependencies]

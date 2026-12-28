@@ -161,7 +161,7 @@ fn unpack(archive: &Path, passphrase: Option<&str>, stage: &Path) -> AppResult<V
     let (mut seen, mut total) = (HashSet::new(), 0u64);
     for i in 0..z.len() {
         let f = z.by_index(i).map_err(|e| AppError::Backup(e.to_string()))?;
-        let name = f.name().to_string();
+        let name = f.name().map_err(|_| AppError::Backup("This backup file is damaged".into()))?.to_string();
         if name == "manifest.json" {
             continue;
         }
