@@ -114,8 +114,11 @@ test("admin signs in with two factors, approves the change, and the offline file
   test.skip(!bridge, "desktop dev bridge not built");
   watch(page);
   const fresh = () => d1(`UPDATE admin_users SET totp_last_step = 0 WHERE email = '${boss}'`); // stands in for waiting 30 seconds
-  await page.goto("/admin"); await page.getByLabel("Email").fill(boss); await page.getByRole("button", { name: "Email me a link" }).click(); await expect(page.getByRole("status")).toBeVisible();
-  await page.goto("about:blank"); await page.goto((await mailTo(boss)).replace(/^.*\/admin/, "/admin")); await page.getByLabel(/authenticator app/).fill(totp()); await page.getByRole("button", { name: "Sign in" }).click();
+  await page.goto("/admin"); await page.screenshot({ path: `${SHOTS}/admin-login.png` }); await page.getByRole("button", { name: /First time/ }).click(); await page.getByLabel("Email").fill(boss); await page.getByRole("button", { name: "Email me a link" }).click(); await expect(page.getByRole("status")).toBeVisible();
+  await page.goto("about:blank"); await page.goto((await mailTo(boss)).replace(/^.*\/admin/, "/admin")); await page.getByLabel(/authenticator app/).fill(totp()); await page.getByLabel("New password").fill("blue kettle 47 mango"); await page.screenshot({ path: `${SHOTS}/admin-password.png` }); await page.getByRole("button", { name: "Save and sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible(); await page.getByRole("button", { name: "Sign out" }).first().click();
+  // From now on: email and password only
+  await page.getByLabel("Email").fill(boss); await page.getByLabel("Password", { exact: true }).fill("blue kettle 47 mango"); await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible(); await expect(page.getByText("Test environment.")).toBeVisible(); await expect(page.getByTestId("mode").last()).toHaveText("LOCAL TEST"); await expect(page.getByText("Steps to start selling")).toBeVisible(); await page.screenshot({ path: `${SHOTS}/admin.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 }); await page.locator(".bar button").last().click(); await page.getByRole("button", { name: "සිංහල" }).click(); await page.screenshot({ path: `${SHOTS}/admin-m-menu.png` });
   for (const [n, k] of [["මුල් පිටුව", "home"], ["ඇණවුම්", "orders"], ["බලපත්‍ර", "licences"]]) { await page.locator(".bar button", { hasText: n }).click(); await page.waitForTimeout(400); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); await page.screenshot({ path: `${SHOTS}/admin-m-${k}.png`, fullPage: true }); }

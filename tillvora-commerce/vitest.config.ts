@@ -10,7 +10,7 @@ export default defineConfig({
     main: "./apps/worker/src/index.ts",
     miniflare: {
       compatibilityDate: "2026-08-01", d1Databases: ["DB"], r2Buckets: ["RELEASES"],
-      bindings: { MIGRATIONS: migrations, VECTORS: vectors, APP_URL: "https://shop.test", PAYMENTS_MODE: "test", PAYMENTS_LK_SECRET_KEY: "sk_test_vitest", PAYMENTS_LK_WEBHOOK_SECRET: "whsec_vitest_current_secret", PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS: "whsec_vitest_previous_secret", LICENSE_KEY_ID: vectors.key_id, LICENSE_PUBLIC_KEY: vectors.public_key, LICENSE_SIGNING_PRIVATE_KEY: vectors.private_seed, SESSION_SECRET: "vitest-session-secret", EMAIL_FROM: "TILLVORA <test@shop.test>", EMAIL_PROVIDER_API_KEY: "re_vitest" },
+      bindings: { MIGRATIONS: migrations, VECTORS: vectors, APP_URL: "https://shop.test", ADMIN_EMAIL: "*", PAYMENTS_MODE: "test", PAYMENTS_LK_SECRET_KEY: "sk_test_vitest", PAYMENTS_LK_WEBHOOK_SECRET: "whsec_vitest_current_secret", PAYMENTS_LK_WEBHOOK_SECRET_PREVIOUS: "whsec_vitest_previous_secret", LICENSE_KEY_ID: vectors.key_id, LICENSE_PUBLIC_KEY: vectors.public_key, LICENSE_SIGNING_PRIVATE_KEY: vectors.private_seed, SESSION_SECRET: "vitest-session-secret", EMAIL_FROM: "TILLVORA <test@shop.test>", EMAIL_PROVIDER_API_KEY: "re_vitest" },
     },
   })],
   test: { include: ["tests/*.test.ts"] },

@@ -9,7 +9,7 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
   // Payments.lk live: real money. To stop selling at once, switch sales off in admin, Settings. For the sandbox set "test". Local work overrides these in .dev.vars.
-  "vars": { "APP_URL": "https://pos.harshapex.com.lk", "PAYMENTS_MODE": "live", "LICENSE_KEY_ID": "sandbox-2026-a", "LICENSE_PUBLIC_KEY": "nF_O57vHJo3J-XBXg0wUGHDX_Kt6FgtYYcuQMRFxW98", "LICENSE_LIVE_KEY_ID": "live-2026-a", "LICENSE_LIVE_PUBLIC_KEY": "0yLh_FVIkghOnv1S2lMrKMkVLXENe9R0zzwxe-hIgAA", "EMAIL_FROM": "TILLVORA POS <pos@harshapex.com.lk>" },
+  "vars": { "APP_URL": "https://pos.harshapex.com.lk", "ADMIN_EMAIL": "chamilka.ch@gmail.com", "PAYMENTS_MODE": "live", "LICENSE_KEY_ID": "sandbox-2026-a", "LICENSE_PUBLIC_KEY": "nF_O57vHJo3J-XBXg0wUGHDX_Kt6FgtYYcuQMRFxW98", "LICENSE_LIVE_KEY_ID": "live-2026-a", "LICENSE_LIVE_PUBLIC_KEY": "0yLh_FVIkghOnv1S2lMrKMkVLXENe9R0zzwxe-hIgAA", "EMAIL_FROM": "TILLVORA POS <pos@harshapex.com.lk>" },
   "d1_databases": [{ "binding": "DB", "database_name": "tillvora-commerce", "database_id": "fdb585c6-6823-4e20-a990-804f5e9b4400", "migrations_dir": "database/migrations" }],
   "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "tillvora-releases" }],
   // workers_dev serves only the release build (see index.ts). Preview addresses would run unfinished code on the real database

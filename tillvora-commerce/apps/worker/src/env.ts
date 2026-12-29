@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database; /** Missing until R2 is switched on for the account. */ RELEASES?: R2Bucket; ASSETS: Fetcher;
   APP_URL: string;
+  /** The one address that may open the admin. Missing: nobody can. "*" is for tests and local work only. */ ADMIN_EMAIL?: string;
   /** off: no checkout. fixture: built-in fake gateway, localhost only. test / live: Payments.lk. */
   PAYMENTS_MODE: "off" | "fixture" | "test" | "live";
   LICENSE_KEY_ID: string; LICENSE_PUBLIC_KEY: string; EMAIL_FROM: string;

@@ -7,7 +7,7 @@ import { CheckoutInput, email, GatewayEvent } from "../../../packages/contracts"
 import { verifySignature } from "../../../packages/payments";
 import { esc } from "../../../packages/email";
 import { adminApi } from "./admin";
-import { admin, type App, customer, enrollAdmin, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
+import { admin, type App, customer, enrollAdmin, loginAdmin, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
 import { audit, channel, creds, type Env, Fail, isLocal, limit, log, type Mode, mode, money, network, now, PROVIDER, rid, setting, sha, store, token } from "./env";
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
@@ -121,10 +121,11 @@ app.post("/api/auth/request-link", async (c) => { const b = await input(c, z.obj
 app.post("/api/auth/verify", async (c) => { await limit(c.env, `verify:${c.get("ip")}`, 20, 900); await verifyCustomer(c, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json({ ok: true }); });
 app.post("/api/auth/logout", async (c) => { await logout(c, "customer"); return c.json({ ok: true }); });
 /** Ends every sign-in of this person, on all computers and phones. */
-for (const k of ["customer", "admin"] as const) app.post(k === "admin" ? "/api/admin/auth/logout-all" : "/api/auth/logout-all", async (c) => { const u = k === "admin" ? await admin(c, "") : await customer(c); await c.env.DB.batch([c.env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND subject_id = ?").bind(k, u.id), audit(c.env, u.id, "signed_out_everywhere", u.id)]); await logout(c, k); return c.json({ ok: true }); });
+for (const k of ["customer", "admin"] as const) app.post(k === "admin" ? "/api/admin/auth/logout-all" : "/api/auth/logout-all", async (c) => { const u = k === "admin" ? await admin(c, "") : await customer(c); await c.env.DB.batch([c.env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND subject_id = ?").bind(k, u.id), c.env.DB.prepare("DELETE FROM admin_devices WHERE admin_id = ?").bind(u.id), audit(c.env, u.id, "signed_out_everywhere", u.id)]); await logout(c, k); return c.json({ ok: true }); });
 app.post("/api/admin/auth/request-link", async (c) => { await limit(c.env, `alink-ip:${c.get("ip")}`, 8, 900); await requestLink(c.env, (await input(c, z.object({ email }))).email, "admin", "en"); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }, 202); });
 app.post("/api/admin/auth/enroll", async (c) => { await limit(c.env, `aenroll:${c.get("ip")}`, 12, 900); const r = await enrollAdmin(c.env, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json(r ?? { enrolled: true }); });
-app.post("/api/admin/auth/verify", async (c) => { await limit(c.env, `averify:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), totp: z.string() })); await verifyAdmin(c, b.token, b.totp); return c.json({ ok: true }); });
+app.post("/api/admin/auth/verify", async (c) => { await limit(c.env, `averify:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), totp: z.string(), password: z.string().max(200).optional() })); await verifyAdmin(c, b.token, b.totp, b.password); return c.json({ ok: true }); });
+app.post("/api/admin/auth/login", async (c) => { await limit(c.env, `alogin-ip:${c.get("ip")}`, 20, 900); const b = await input(c, z.object({ email, password: z.string().min(1).max(200), totp: z.string().max(12).optional() })); await loginAdmin(c, b.email, b.password, b.totp || undefined); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }); });
 app.post("/api/admin/auth/logout", async (c) => { await logout(c, "admin"); return c.json({ ok: true }); });
 app.route("/api/admin", adminApi);
 app.route("/api/ci", ci);

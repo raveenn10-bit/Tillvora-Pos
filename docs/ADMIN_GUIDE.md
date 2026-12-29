@@ -1,6 +1,10 @@
 # Website admin guide
 
 ## First administrator
+**Signing in.** Email and password. The first time, or when the password is forgotten, choose "First time, or forgot the password?": an emailed link opens the page where the password is chosen, with a code from the authenticator app. Each new phone or computer asks for that code once and is then remembered for 180 days. Sensitive actions (prices, refunds, releases, settings) always ask for a fresh code.
+
+**Who may sign in.** Only the address in `ADMIN_EMAIL` (`wrangler.jsonc`). Every other address is refused, also when it is in the database. To add a helper later, this check has to be widened first.
+
 Add a row to `admin_users` with an empty `totp_secret_enc`, and the role in `role_assignments`. The person opens `/admin`, asks for a link, and sets up the authenticator app at the first sign-in. The key is shown only then. `npm run admin:make` is the other way, when you know the session secret.
 
 If someone loses the phone, set their `totp_secret_enc` to an empty text in D1. They set up a new one at the next sign-in.

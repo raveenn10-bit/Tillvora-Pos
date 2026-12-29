@@ -20,7 +20,7 @@ let gw: Map<string, Any>, keys: Map<string, string>, mails: Any[], gwMode: "ok" 
 beforeEach(async () => {
   const t = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf%' AND name NOT LIKE 'sqlite%'").all<{ name: string }>();
   if (!t.results.length) await applyD1Migrations(env.DB, env.MIGRATIONS);
-  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "license_features", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
+  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "license_features", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "admin_passwords", "admin_devices", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
   env.PAYMENTS_MODE = "test";
   await env.DB.batch(["UPDATE prices SET owner_approved_at = NULL", "UPDATE application_settings SET value = '0' WHERE key = 'allow_unsigned_installer'", "DELETE FROM edition_features WHERE edition_id = 'lite'", "DELETE FROM prices WHERE edition_id = 'lite'", "DELETE FROM editions WHERE id = 'lite'"].map((x) => env.DB.prepare(x)));
   await env.DB.prepare("INSERT INTO application_settings VALUES ('sales_enabled','1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
@@ -58,7 +58,7 @@ class Browser {
     const ctx = createExecutionContext();
     const r = await worker.fetch(new Request(env.APP_URL + path, { method, headers: h, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) }) as Any, env, ctx);
     await waitOnExecutionContext(ctx);
-    for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(";")[0].split("="); expect(c).toMatch(/HttpOnly/i); expect(c).toMatch(/Secure/i); expect(c).toMatch(/SameSite=Lax/i); if (v && !/Max-Age=0/i.test(c)) this.jar.set(k, v); else this.jar.delete(k); }
+    for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(";")[0].split("="); expect(c).toMatch(/HttpOnly/i); expect(c).toMatch(/Secure/i); expect(c).toMatch(/SameSite=(Lax|Strict)/i); if (v && !/Max-Age=0/i.test(c)) this.jar.set(k, v); else this.jar.delete(k); }
     return r;
   }
   async json(method: string, path: string, body?: unknown) { const r = await this.req(method, path, body); return { status: r.status, body: (await r.json()) as Any }; }
@@ -291,6 +291,45 @@ describe("admin", () => {
     expect((await a.json("POST", "/api/admin/auth/verify", { token: tok, totp: await totpAt(second, step) })).status).toBe(200);
     expect((await a.json("GET", "/api/admin/me")).status).toBe(200); expect((await enrol(tok)).status).toBe(400);
     const again = (await enrol(await link())).body; expect(again).toEqual({ enrolled: true });
+  });
+  it("the owner signs in with a password; a new phone also needs the code, once", async () => {
+    const { a, code, id } = await adminLogin("owner"), email = "owner@shop.test", good = "blue kettle 47 mango", link = async () => { await new Browser().req("POST", "/api/admin/auth/request-link", { email }); return mails.pop().text.match(/#token=([0-9a-f]{64})/)[1]; };
+    const login = (b: Browser, password: string, totp?: string, mail = email) => b.json("POST", "/api/admin/auth/login", { email: mail, password, ...(totp ? { totp } : {}) });
+    // No password yet: nothing opens, even with a right code
+    expect((await login(new Browser(), good, await code())).status).toBe(400);
+    const tok = await link(), set = async (password: string, b = new Browser()) => ({ b, r: await b.json("POST", "/api/admin/auth/verify", { token: tok, totp: await code(), password }) });
+    for (const p of ["short", "password1234", "owner owner owner", "1111111111"]) expect((await set(p)).r.body.error.code, p).toBe("PASSWORD");
+    const { b, r } = await set(good); expect(r.status).toBe(200); expect((await a.json("GET", "/api/admin/me")).status).toBe(401); // older sign-ins end
+    const row = await env.DB.prepare("SELECT hash FROM admin_passwords WHERE admin_id = ?").bind(id).first<string>("hash"); expect(row).toMatch(/^v1\./); expect(row).not.toContain("kettle");
+    // The phone that chose the password: email and password alone
+    await b.req("POST", "/api/admin/auth/logout", {}); expect((await b.json("GET", "/api/admin/me")).status).toBe(401);
+    expect((await login(b, "wrong password 99")).status).toBe(400); expect((await login(b, good)).status).toBe(200); expect((await b.json("GET", "/api/admin/me")).status).toBe(200);
+    // Another phone: the same answer whether or not the password is right, then a code, then never again
+    const n = new Browser(); for (const p of [good, "wrong password 99"]) expect((await login(n, p)).body.error.code).toBe("NEW_DEVICE");
+    expect((await login(n, good, undefined, "stranger@example.com")).body.error.code).toBe("NEW_DEVICE");
+    expect((await login(n, good, "000000")).status).toBe(400); expect((await login(n, "wrong password 99", await code())).status).toBe(400); expect((await login(n, good, await code())).status).toBe(200); expect(JSON.stringify(mails)).toContain("new phone or computer");
+    await n.req("POST", "/api/admin/auth/logout", {}); expect((await login(n, good)).status).toBe(200);
+    // Sensitive work still asks for a fresh code
+    expect((await n.json("POST", "/api/admin/settings", { tax_bps: "0" })).status).not.toBe(200);
+    // Signing out everywhere forgets every phone
+    await n.req("POST", "/api/admin/auth/logout-all", {}); expect((await b.json("GET", "/api/admin/me")).status).toBe(401); expect((await login(b, good)).body.error.code).toBe("NEW_DEVICE");
+  });
+  it("a stranger's wrong passwords are stopped and do not lock out the owner's phone", async () => {
+    const { code } = await adminLogin("owner"), email = "owner@shop.test", good = "blue kettle 47 mango", b = new Browser(); await b.req("POST", "/api/admin/auth/request-link", { email });
+    expect((await b.json("POST", "/api/admin/auth/verify", { token: mails.pop().text.match(/#token=([0-9a-f]{64})/)[1], totp: await code(), password: good })).status).toBe(200);
+    const out: number[] = []; for (let i = 0; i < 12; i++) out.push((await new Browser().json("POST", "/api/admin/auth/login", { email, password: `guess number ${i}`, totp: "123456" })).status);
+    expect(out.slice(0, 10)).toEqual(Array(10).fill(400)); expect(out[11]).toBe(429);
+    expect((await b.json("POST", "/api/admin/auth/login", { email, password: good })).status).toBe(200);
+  });
+  it("only the owner's address opens the admin, whatever the database says", async () => {
+    const { a, code } = await adminLogin("owner"), E = env as any; expect((await a.json("GET", "/api/admin/me")).status).toBe(200);
+    try {
+      E.ADMIN_EMAIL = "someone.else@shop.test"; expect((await a.json("GET", "/api/admin/me")).status).toBe(401);
+      const n = mails.length; await new Browser().req("POST", "/api/admin/auth/request-link", { email: "owner@shop.test" }); expect(mails.length).toBe(n);
+      expect((await new Browser().json("POST", "/api/admin/auth/login", { email: "owner@shop.test", password: "blue kettle 47 mango", totp: await code() })).status).toBe(400);
+      delete E.ADMIN_EMAIL; expect((await a.json("GET", "/api/admin/me")).status).toBe(401);
+      E.ADMIN_EMAIL = "Owner@shop.test"; expect((await a.json("GET", "/api/admin/me")).status).toBe(200);
+    } finally { E.ADMIN_EMAIL = "*"; }
   });
   it("needs both factors, enforces roles, and a code works once", async () => {
     for (const p of ["/me", "/orders", "/summary", "/licenses", "/releases", "/settings", "/audit", "/email", "/tickets", "/products", "/customers"]) expect((await new Browser().json("GET", `/api/admin${p}`)).status, p).toBe(401);
