@@ -22,7 +22,9 @@
 Search Console data, keyword volumes, Google's own results, AI answers, real-visitor speed.
 
 ## Needs the owner
-1. Approve the release. 2. Read the rival prices in the price guide. 3. Request indexing. 4. Allow the link on harshapex.com.lk. 5. Decide on AI training crawlers. 6. Mention the visit totals in the privacy policy (draft below).
+Approved on 29 December 2026: the release, the named prices in the guide, the link on harshapex.com.lk, and AI training crawlers staying allowed.
+
+Still to do: 1. Request indexing. 2. Mention the visit totals in the privacy policy (draft below).
 
 > We count how many times the website is opened and which kind of site people came from. We keep daily totals only. We do not use cookies for this or store who you are.
 

@@ -7,4 +7,4 @@
 - **Crumbs**: visible path on trade pages, guides and the protection page, matching the structured data.
 - **Pictures**: AVIF and WebP with fixed sizes. New 320-pixel shop pictures, 1.8 KB logo.
 - **Not added**: a video sitemap (both videos are already in VideoObject data on their own pages).
-- **AI training crawlers** (GPTBot, Google-Extended, CCBot) are allowed today, as before. This is the owner's choice. To refuse training but stay in AI search, block those three and keep OAI-SearchBot, PerplexityBot, Claude-SearchBot, Googlebot and Bingbot.
+- **AI training crawlers** (GPTBot, Google-Extended, CCBot) are allowed. The owner chose this on 29 December 2026. To refuse training but stay in AI search, block those three and keep OAI-SearchBot, PerplexityBot, Claude-SearchBot, Googlebot and Bingbot.
