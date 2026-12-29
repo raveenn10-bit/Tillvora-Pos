@@ -51,7 +51,7 @@ enum Access {
 fn access(cmd: &str) -> Option<Access> {
     use Access::*;
     Some(match cmd {
-        "boot" | "setup" | "login" | "logout" | "lock" | "recover" | "setup_restore" | "setup_verify" | "printers" => Public,
+        "update_check" | "boot" | "setup" | "login" | "logout" | "lock" | "recover" | "setup_restore" | "setup_verify" | "printers" => Public,
         "config" | "session" | "approve" | "draft_save" | "draft_load" | "license_status" | "custom_sample" | "print_raster" | "save_file" => Session,
         "scan" | "product_list" | "service_list" => Any(&["pos.bill", "inventory.view", "inventory.manage"]),
         "sale_quote" | "sale_finalize" | "hold" | "held_list" | "recall" => Any(&["pos.bill"]),
@@ -134,6 +134,10 @@ impl Core {
 
     pub fn invoke(&self, cmd: &str, a: Value) -> AppResult<Value> {
         let need = access(cmd).ok_or_else(|| AppError::Forbidden("Unknown command".into()))?;
+        // Before the database lock: billing never waits for the internet
+        if cmd == "update_check" {
+            return Ok(license::newer());
+        }
         let mut g = self.guard();
         let g = &mut *g;
         if let Access::Public = need {

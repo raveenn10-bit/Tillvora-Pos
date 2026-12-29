@@ -117,6 +117,33 @@ fn activation_url() -> Option<String> {
     (u.starts_with("https://") || (cfg!(debug_assertions) && u.starts_with("http://127.0.0.1"))).then_some(u)
 }
 
+/// Whether the publisher has a newer version. Sends nothing about the shop; without internet it just says no.
+pub fn newer() -> Value {
+    let none = json!({ "available": false });
+    let Some(url) = activation_url() else { return none };
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(8)).redirects(0).build();
+    let Ok(list) = agent.get(&format!("{url}/api/releases/public")).call().map_err(|_| ()).and_then(|r| r.into_json::<Value>().map_err(|_| ())) else { return none };
+    let Some(v) = list[0]["version"].as_str() else { return none };
+    if !is_newer(v, env!("CARGO_PKG_VERSION")) {
+        return none;
+    }
+    json!({ "available": true, "version": v, "current": env!("CARGO_PKG_VERSION"), "notes": list[0]["notes"].as_str().unwrap_or("") })
+}
+fn is_newer(a: &str, b: &str) -> bool {
+    let n = |v: &str| v.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    n(a) > n(b)
+}
+
+#[cfg(test)]
+mod update_tests {
+    #[test]
+    fn compares_versions_as_numbers() {
+        assert!(super::is_newer("1.10.0", "1.9.0"));
+        assert!(!super::is_newer("1.4.0", "1.4.0"));
+        assert!(!super::is_newer("1.3.9", "1.4.0"));
+    }
+}
+
 // Device identity ---------------------------------------------------------------------------
 pub struct Device {
     pub installation_id: String,

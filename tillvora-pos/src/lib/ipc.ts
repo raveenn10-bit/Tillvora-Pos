@@ -62,3 +62,7 @@ export function readFile(f: File): Promise<string> {
     r.readAsDataURL(f);
   });
 }
+
+export async function openDownload() {
+  if (inTauri()) await invoke("open_download");
+}

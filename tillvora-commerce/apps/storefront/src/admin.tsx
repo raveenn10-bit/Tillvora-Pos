@@ -30,6 +30,7 @@ export default function Admin() {
     <nav aria-label="Admin" className={more ? "open" : ""}><b className="brand"><img src="/logo.png" alt="" width="32" height="32" />TILLVORA</b>{modeTag}{GROUPS.map(([g, ks]) => ks.some(has) && <React.Fragment key={g}><span className="grp">{L(g)}</span>{ks.filter(has).map(Item)}</React.Fragment>)}{foot}</nav>
     <main>{msg && <p className="note ok" role="status">{L(msg)}</p>}{cur === "summary" && app.how && appCard}{V && <V key={`${cur}${tick}`} name={me.name.split(" ")[0]} ask={setAsk} go={go} can={(p: string) => me.permissions.includes(p)} />}{cur === "summary" && !app.how && appCard}</main>
     <div className="bar">{main.map(Item)}<button aria-expanded={more} onClick={() => setMore(!more)}><Icon k="more" />{L("More")}</button></div>
+    {me.permissions.includes("orders.view") && <News go={go} />}
     {ask && <Dialog ask={ask} onClose={() => setAsk(null)} onDone={(m) => { setAsk(null); setMsg(m); setTick(tick + 1); }} />}</div>;
 }
 /** Email and password. The code is asked once on each phone or computer; the emailed link is only for choosing a password. */
@@ -43,6 +44,36 @@ const Login: React.FC<{ tok: string | null; msg: (m: string | null) => void; don
   if (tok) return <form onSubmit={send("verify", { token: tok, totp: code, password: pw }, done)}><h2>{L("Choose your password")}</h2>{Code}{Pass}<button className="btn" disabled={busy}>{L("Save and sign in")}</button></form>;
   if (forgot) return <form onSubmit={send("request-link", { email: mail }, () => msg("If this address is an administrator, a link has been sent."))}><p>{L("We email you a link. Open it to choose a password.")}</p>{Mail}<button className="btn" disabled={busy}>{L("Email me a link")}</button>{other(false, "Back to sign in")}</form>;
   return <form onSubmit={send("login", { email: mail, password: pw, ...(ask ? { totp: code } : {}) }, done)}>{Mail}{Pass}{ask && Code}<button className="btn" disabled={busy}>{L("Sign in")}</button>{other(true, "First time, or forgot the password?")}</form>;
+};
+/** New orders, questions and computer changes: a box on the screen while the admin is open, and phone notifications when it is closed. */
+const News: React.FC<{ go: (k: string) => void }> = ({ go }) => {
+  const [items, setItems] = useState<R[]>([]), [ask, setAsk] = useState(false);
+  const can = typeof Notification !== "undefined" && "serviceWorker" in navigator && "PushManager" in window;
+  const subscribe = async () => {
+    const reg = await navigator.serviceWorker.ready, { key } = await api<{ key: string }>("GET", "/api/admin/push");
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const s = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+    await api("POST", "/api/admin/push", { endpoint: s.endpoint });
+  };
+  const turnOn = async () => { setAsk(false); if ((await Notification.requestPermission()) === "granted") await subscribe().catch(() => setAsk(true)); };
+  useEffect(() => {
+    if (can) { let later = 0; try { later = Number(localStorage.getItem("news-later")) || 0; } catch { /* private window */ } setAsk(Notification.permission === "default" && Date.now() > later); if (Notification.permission === "granted") void subscribe().catch(() => {}); }
+    let since = 0, live = true; const seen = new Set<string>();
+    const look = () => api<{ now: number; items: R[] }>("GET", `/api/admin/news?since=${since}`).then((r) => {
+      if (!live) return;
+      const fresh = r.items.filter((x) => !seen.has(x.id)); fresh.forEach((x) => seen.add(x.id));
+      since = r.now - 60; // a little overlap, so nothing falls between two looks
+      if (fresh.length) { setItems((o) => [...fresh, ...o].slice(0, 5)); navigator.vibrate?.(200); }
+    }, () => {});
+    void look(); const t = setInterval(look, 30_000);
+    return () => { live = false; clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const name: Record<string, string> = { orders: "New paid order", tickets: "New question", licenses: "Computer change request" };
+  return <div className="news" role="status">
+    {ask && <div><b>{L("Get a notification for new orders and questions?")}</b><p className="acts"><button type="button" className="btn" onClick={turnOn}>{L("Turn on")}</button><button type="button" className="btn alt" onClick={() => { setAsk(false); try { localStorage.setItem("news-later", String(Date.now() + 7 * 864e5)); } catch { /* private window */ } }}>{L("Not now")}</button></p></div>}
+    {items.map((x) => <div key={x.id}><b>{L(name[x.kind])}</b><p className="acts"><button type="button" className="btn" onClick={() => { setItems((o) => o.filter((y) => y.id !== x.id)); go(x.kind); }}>{L("Open")}</button><button type="button" className="btn alt" onClick={() => setItems((o) => o.filter((y) => y.id !== x.id))}>{L("Close")}</button></p></div>)}
+  </div>;
 };
 const Dialog: React.FC<{ ask: Ask; onClose: () => void; onDone: (m: string) => void }> = ({ ask, onClose, onDone }) => {
   const [v, setV] = useState<R>(() => Object.fromEntries((ask.fields ?? []).map((f) => [f.k, f.v ?? ""]))), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);

@@ -1,4 +1,5 @@
 /** Runs inside the real Workers runtime with local D1 and R2. Payments.lk and the mail provider are replaced at fetch(). */
+import { tellAdmin } from "../apps/worker/src/push";
 import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env as rawEnv } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,7 @@ let gw: Map<string, Any>, keys: Map<string, string>, mails: Any[], gwMode: "ok" 
 beforeEach(async () => {
   const t = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf%' AND name NOT LIKE 'sqlite%'").all<{ name: string }>();
   if (!t.results.length) await applyD1Migrations(env.DB, env.MIGRATIONS);
-  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "license_features", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "admin_passwords", "admin_devices", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
+  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "license_features", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "push_subscriptions", "push_state", "admin_passwords", "admin_devices", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
   env.PAYMENTS_MODE = "test";
   await env.DB.batch(["UPDATE prices SET owner_approved_at = NULL", "UPDATE application_settings SET value = '0' WHERE key = 'allow_unsigned_installer'", "DELETE FROM edition_features WHERE edition_id = 'lite'", "DELETE FROM prices WHERE edition_id = 'lite'", "DELETE FROM editions WHERE id = 'lite'"].map((x) => env.DB.prepare(x)));
   await env.DB.prepare("INSERT INTO application_settings VALUES ('sales_enabled','1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
@@ -586,3 +587,19 @@ describe("licence contract", () => {
   });
 });
 it("nothing sensitive is written to the event store or audit log", async () => { const ord = await buy(new Browser()); await hook(paidEvent(ord, { card: { scheme: "visa", last4: "4242" }, customer: { name: "Nimal", email: "nimal@example.com" } })); const t = JSON.stringify([(await env.DB.prepare("SELECT * FROM payment_events").all()).results, (await env.DB.prepare("SELECT * FROM audit_logs").all()).results]); expect(t).not.toMatch(/4242|visa|nimal|sk_test|whsec/i); });
+
+describe("admin news", () => {
+  it("lists paid orders and questions to an admin only, and tells each event once to known push services only", async () => {
+    expect((await new Browser().json("GET", "/api/admin/news")).status).toBe(401);
+    const { a } = await adminLogin("owner"), since = Math.floor(Date.now() / 1000) - 60;
+    await new Browser().req("POST", "/api/support", { email: "q@example.com", subject: "Printer", message: "Which printer works with it?" });
+    const n = (await a.json("GET", `/api/admin/news?since=${since}`)).body.items; expect(n.map((x: any) => x.kind)).toContain("tickets"); expect(JSON.stringify(n)).not.toContain("q@example.com");
+    const key = (await a.json("GET", "/api/admin/push")).body.key; expect(key).toMatch(/^[A-Za-z0-9_-]{87}$/); expect((await a.json("GET", "/api/admin/push")).body.key).toBe(key);
+    for (const endpoint of ["https://evil.example.com/x", "http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.com/x"]) expect((await a.json("POST", "/api/admin/push", { endpoint })).status, endpoint).toBe(400);
+    expect((await a.json("POST", "/api/admin/push", { endpoint: "https://web.push.apple.com/abc" })).status).toBe(200);
+    const sent: { url: string; auth: string }[] = []; vi.stubGlobal("fetch", async (u: string, i: RequestInit) => { sent.push({ url: u, auth: new Headers(i.headers).get("Authorization") ?? "" }); return new Response("", { status: 201 }); });
+    await env.DB.prepare("UPDATE push_state SET told_at = ?").bind(since).run();
+    await tellAdmin(env); await tellAdmin(env);
+    expect(sent.length).toBe(1); expect(sent[0].url).toBe("https://web.push.apple.com/abc"); expect(sent[0].auth).toMatch(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/);
+  });
+});

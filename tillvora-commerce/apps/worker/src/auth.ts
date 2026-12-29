@@ -54,7 +54,7 @@ export async function logout(c: C, kind: "customer" | "admin") {
 async function aes(secret: string) { return crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`totp:${secret}`)), "AES-GCM", false, ["encrypt", "decrypt"]); }
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)), un = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
 export async function sealTotp(secret: string, base32: string) { const iv = crypto.getRandomValues(new Uint8Array(12)); return `${b64(iv)}.${b64(new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aes(secret), new TextEncoder().encode(base32))))}`; }
-async function openTotp(secret: string, s: string) { const [iv, d] = s.split("."); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: un(iv) }, await aes(secret), un(d))); }
+export async function openTotp(secret: string, s: string) { const [iv, d] = s.split("."); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: un(iv) }, await aes(secret), un(d))); }
 export async function totpAt(base32: string, step: number) {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = "";
   for (const c of base32.replace(/=+$/, "")) bits += A.indexOf(c).toString(2).padStart(5, "0");
@@ -99,7 +99,7 @@ export async function verifyAdmin(c: C, tok: string, code: string, password?: st
   if (password !== undefined) {
     await e.DB.batch([
       e.DB.prepare("INSERT INTO admin_passwords VALUES (?1,?2,?3) ON CONFLICT(admin_id) DO UPDATE SET hash = ?2, changed_at = ?3").bind(u, await sealPassword(e.SESSION_SECRET!, password), now()),
-      e.DB.prepare("DELETE FROM sessions WHERE kind = 'admin' AND subject_id = ?").bind(u), e.DB.prepare("DELETE FROM admin_devices WHERE admin_id = ?").bind(u),
+      e.DB.prepare("DELETE FROM sessions WHERE kind = 'admin' AND subject_id = ?").bind(u), e.DB.prepare("DELETE FROM admin_devices WHERE admin_id = ?").bind(u), e.DB.prepare("DELETE FROM push_subscriptions WHERE admin_id = ?").bind(u),
       e.DB.prepare("UPDATE email_verification_tokens SET used_at = ?1 WHERE email = ?2 AND purpose = 'admin' AND used_at IS NULL").bind(now(), mail),
       audit(e, u, "admin_password_set", u),
     ]);

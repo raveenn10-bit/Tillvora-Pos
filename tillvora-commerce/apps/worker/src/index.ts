@@ -12,6 +12,7 @@ import { audit, channel, creds, type Env, Fail, isLocal, limit, log, type Mode, 
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
 import { activate, makeCode, redeem, refresh } from "./licensing";
+import { news, pushKey, pushService, tellAdmin } from "./push";
 import { applyEvent, catalog, createOrder, quote, reconcile, startAttempt } from "./orders";
 type Row = Record<string, any>;
 const app = new Hono<App>();
@@ -28,6 +29,8 @@ app.use("*", async (c, next) => {
   // The second address (workers.dev) exists for the release build only. Everything else answers on the shop's own domain
   if (!isLocal(c.env) && new URL(c.req.url).host !== new URL(c.env.APP_URL).host && !/^\/api\/(ci|webhooks)\//.test(c.req.path)) throw new Fail(404, "NOT_FOUND", "Not found.");
   await next();
+  // A payment, question or request may just have arrived
+  if (c.req.method === "POST" && c.req.path !== "/api/seen" && !c.req.path.startsWith("/api/admin/")) c.executionCtx.waitUntil(tellAdmin(c.env));
   const api = /^\/(api|__fixture)\//.test(c.req.path);
   c.header("Cache-Control", c.res.headers.get("Cache-Control") ?? "no-store");
   c.header("X-Content-Type-Options", "nosniff"); c.header("Strict-Transport-Security", "max-age=31536000"); c.header("X-Frame-Options", "DENY");
@@ -121,7 +124,10 @@ app.post("/api/auth/request-link", async (c) => { const b = await input(c, z.obj
 app.post("/api/auth/verify", async (c) => { await limit(c.env, `verify:${c.get("ip")}`, 20, 900); await verifyCustomer(c, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json({ ok: true }); });
 app.post("/api/auth/logout", async (c) => { await logout(c, "customer"); return c.json({ ok: true }); });
 /** Ends every sign-in of this person, on all computers and phones. */
-for (const k of ["customer", "admin"] as const) app.post(k === "admin" ? "/api/admin/auth/logout-all" : "/api/auth/logout-all", async (c) => { const u = k === "admin" ? await admin(c, "") : await customer(c); await c.env.DB.batch([c.env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND subject_id = ?").bind(k, u.id), c.env.DB.prepare("DELETE FROM admin_devices WHERE admin_id = ?").bind(u.id), audit(c.env, u.id, "signed_out_everywhere", u.id)]); await logout(c, k); return c.json({ ok: true }); });
+for (const k of ["customer", "admin"] as const) app.post(k === "admin" ? "/api/admin/auth/logout-all" : "/api/auth/logout-all", async (c) => { const u = k === "admin" ? await admin(c, "") : await customer(c); await c.env.DB.batch([c.env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND subject_id = ?").bind(k, u.id), c.env.DB.prepare("DELETE FROM admin_devices WHERE admin_id = ?").bind(u.id), c.env.DB.prepare("DELETE FROM push_subscriptions WHERE admin_id = ?").bind(u.id), audit(c.env, u.id, "signed_out_everywhere", u.id)]); await logout(c, k); return c.json({ ok: true }); });
+app.get("/api/admin/news", async (c) => { await admin(c, "orders.view"); const since = Number(c.req.query("since")) || now(); return c.json({ now: now(), items: await news(c.env, since) }); });
+app.get("/api/admin/push", async (c) => { await admin(c, "orders.view"); return c.json({ key: (await pushKey(c.env)).public_key }); });
+app.post("/api/admin/push", async (c) => { const a = await admin(c, "orders.view"), b = await input(c, z.object({ endpoint: z.string().max(600) })); if (!pushService(b.endpoint)) throw new Fail(400, "INVALID", "This browser cannot receive notifications."); await c.env.DB.prepare("INSERT INTO push_subscriptions VALUES (?1,?2,?3) ON CONFLICT(endpoint) DO UPDATE SET admin_id = ?2").bind(b.endpoint, a.id, now()).run(); return c.json({ ok: true }); });
 app.post("/api/admin/auth/request-link", async (c) => { await limit(c.env, `alink-ip:${c.get("ip")}`, 8, 900); await requestLink(c.env, (await input(c, z.object({ email }))).email, "admin", "en"); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }, 202); });
 app.post("/api/admin/auth/enroll", async (c) => { await limit(c.env, `aenroll:${c.get("ip")}`, 12, 900); const r = await enrollAdmin(c.env, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json(r ?? { enrolled: true }); });
 app.post("/api/admin/auth/verify", async (c) => { await limit(c.env, `averify:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), totp: z.string(), password: z.string().max(200).optional() })); await verifyAdmin(c, b.token, b.totp, b.password); return c.json({ ok: true }); });

@@ -1,7 +1,7 @@
 import { audit, type Env, log, now } from "./env";
 type Row = Record<string, unknown>;
 /** Short-lived or secret rows are left out: a copy must not hold a working sign-in, link or download. */
-const SKIP = new Set(["sessions", "email_verification_tokens", "rate_limits", "download_grants", "activation_codes", "admin_passwords", "admin_devices", "d1_migrations"]);
+const SKIP = new Set(["sessions", "email_verification_tokens", "rate_limits", "download_grants", "activation_codes", "admin_passwords", "admin_devices", "push_subscriptions", "push_state", "d1_migrations"]);
 const KEEP_DAYS = 30, PAGE = 500;
 
 /** One file with every row, gzipped, in the private bucket. Keeps the last 30 days. */

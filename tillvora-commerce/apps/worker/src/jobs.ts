@@ -1,3 +1,4 @@
+import { tellAdmin } from "./push";
 import { LocalMail, render, ResendMail, type EmailProvider } from "../../../packages/email";
 import { audit, type Env, isLocal, log, now, rid } from "./env";
 import { dailyBackup } from "./backup";
@@ -42,6 +43,7 @@ export async function cron(e: Env) {
     for (const x of r.results) await reconcile(e, x.order_id, "cron");
   }
   await sendMail(e);
+  await tellAdmin(e);
   await e.DB.batch([
     e.DB.prepare("DELETE FROM rate_limits WHERE resets_at < ?").bind(t), e.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t), e.DB.prepare("DELETE FROM download_grants WHERE expires_at < ?").bind(t),
     e.DB.prepare("DELETE FROM email_verification_tokens WHERE expires_at < ?").bind(t - 86400), e.DB.prepare("UPDATE coupon_redemptions SET state = 'released' WHERE state = 'reserved' AND reserved_until < ?").bind(t),

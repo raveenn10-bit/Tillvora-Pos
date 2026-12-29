@@ -33,6 +33,17 @@ fn open_whatsapp(phone: String, text: String) -> Result<(), AppError> {
     run.map(|_| ()).map_err(|e| AppError::BusinessRule(format!("WhatsApp could not be opened: {e}")))
 }
 
+/// Opens the publisher's download page in the browser. The address is fixed.
+#[tauri::command]
+fn open_download() -> Result<(), AppError> {
+    let url = "https://pos.harshapex.com.lk/account";
+    #[cfg(windows)]
+    let run = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
+    #[cfg(not(windows))]
+    let run = std::process::Command::new("xdg-open").arg(url).spawn();
+    run.map(|_| ()).map_err(|e| AppError::BusinessRule(format!("The browser could not be opened: {e}")))
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         // Two windows writing to one till would confuse shifts and drafts; a second launch shows the first window
@@ -43,7 +54,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![core_invoke, open_whatsapp])
+        .invoke_handler(tauri::generate_handler![core_invoke, open_whatsapp, open_download])
         .setup(|app| {
             match DataDirectories::resolve().and_then(Core::open) {
                 Ok(core) => {

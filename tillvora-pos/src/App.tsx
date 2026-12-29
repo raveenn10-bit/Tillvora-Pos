@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { BarChart3, FileText, HardDrive, ALargeSmall, Languages, LayoutDashboard, Lock, LogOut, Maximize2, Moon, Package, Printer, ReceiptText, Settings2, ShoppingCart, Sun, Truck, UserRound, Users, Wallet, Wrench } from "lucide-react";
 import { SIZES, useApp, type Screen } from "@/store";
-import { available, call, setAuthHandler } from "@/lib/ipc";
+import { available, call, openDownload, setAuthHandler } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { ApprovalHost, Note } from "@/ui";
 import { Setup, Login } from "@/screens/Entry";
@@ -40,6 +40,31 @@ const Toasts: React.FC = () => {
   return <div aria-live="polite" className="fixed bottom-16 left-48 z-50 space-y-2 pointer-events-none">{list.map((x) => <div key={x.id} role={x.bad ? "alert" : "status"} className={`rounded px-4 py-2.5 text-xs font-medium shadow-lg text-white max-w-xl ${x.bad ? "bg-rose-700" : "bg-slate-900 dark:bg-slate-700"}`}>{x.text}</div>)}</div>;
 };
 
+/** A newer version on the website: told once when the program starts, and again every six hours while it stays open. */
+const Update: React.FC = () => {
+  const [u, setU] = useState<{ version: string; notes: string } | null>(null);
+  useEffect(() => {
+    let later = "";
+    const look = () => call<{ available: boolean; version: string; notes: string }>("update_check").then((r) => { if (r.available && r.version !== later) setU(r); }, () => {});
+    void look(); const timer = setInterval(look, 6 * 3600_000);
+    const close = (e: Event) => { later = (e as CustomEvent<string>).detail; };
+    addEventListener("update-later", close);
+    return () => { clearInterval(timer); removeEventListener("update-later", close); };
+  }, []);
+  if (!u) return null;
+  return (
+    <div role="status" className="fixed right-4 bottom-20 z-50 w-80 rounded-lg border border-slate-300 bg-white text-slate-900 shadow-xl p-4 text-sm">
+      <b>{t("A new version is ready")}: {u.version}</b>
+      <p className="mt-1 text-xs whitespace-pre-line max-h-32 overflow-auto">{u.notes}</p>
+      <p className="mt-2 text-xs">{t("Your data stays. Finish your bills, make a backup, then install it.")}</p>
+      <div className="mt-3 flex gap-2">
+        <button type="button" className="rounded bg-blue-600 text-white px-3 py-1.5 text-xs font-semibold" onClick={() => void openDownload()}>{t("Download")}</button>
+        <button type="button" className="rounded border border-slate-300 px-3 py-1.5 text-xs" onClick={() => { dispatchEvent(new CustomEvent("update-later", { detail: u.version })); setU(null); }}>{t("Later")}</button>
+      </div>
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   const s = useApp();
   const [fail, setFail] = useState<string | null>(null);
@@ -64,6 +89,7 @@ export const App: React.FC = () => {
   const icon = "p-1.5 rounded text-slate-300 hover:text-white hover:bg-navy-800 flex items-center gap-1 text-xs";
   return (
     <div className="h-screen flex flex-col">
+      <Update />
       {!s.full && (
         <header className="h-12 shrink-0 px-3 bg-navy-950 text-white flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm min-w-0"><img src="/branding/tillvora-icon.png" alt="" className="w-7 h-7" /><b className="tracking-wide">TILLVORA</b><span className="text-slate-300 truncate">{s.config.business.store_name}</span>{!!s.config.business.is_demo && <span className="rounded bg-amber-400 text-slate-900 px-1.5 text-tiny font-semibold">Demo data</span>}</div>

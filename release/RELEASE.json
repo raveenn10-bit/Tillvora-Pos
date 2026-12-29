@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "build": 6,
-  "notes": "The store database is encrypted on the disk. An existing store is converted by itself, after a backup.\nA password for all automatic backups.\nFunctions made for one customer can be switched on by licence, with Check for licence changes in Settings.",
+  "version": "1.5.0",
+  "build": 7,
+  "notes": "The program now tells you when a newer version is ready, while the computer is online.\nNothing about your shop is sent.",
   "requirements": "64-bit Windows 10 or 11, 4 GB memory, 1 GB free space"
 }

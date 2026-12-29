@@ -3,3 +3,11 @@ const OFF = '<!doctype html><html lang="si"><meta charset="utf-8"><meta name="vi
 addEventListener("install", () => self.skipWaiting());
 addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 addEventListener("fetch", (e) => { if (e.request.mode === "navigate") e.respondWith(fetch(e.request).catch(() => new Response(OFF, { status: 503, headers: { "Content-Type": "text/html;charset=utf-8" } }))); });
+// A notification carries no text. The kind is asked for only while this phone is still signed in
+const NAMES = { orders: "අලුත් ගෙවූ ඇණවුමක් · New paid order", tickets: "අලුත් ප්‍රශ්නයක් · New question", licenses: "Computer මාරු ඉල්ලීමක් · Computer change request" };
+addEventListener("push", (e) => e.waitUntil((async () => {
+  let text = "අලුත් දෙයක් ආවා · Something new in your admin";
+  try { const r = await fetch(`/api/admin/news?since=${Math.floor(Date.now() / 1000) - 900}`); if (r.ok) { const x = (await r.json()).items[0]; if (x) text = NAMES[x.kind]; } } catch { /* the fixed line will do */ }
+  await self.registration.showNotification("TILLVORA Admin", { body: text, icon: "/admin-192.png", tag: "news", renotify: true });
+})()));
+addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(clients.matchAll({ type: "window" }).then((l) => { const w = l.find((c) => new URL(c.url).pathname.startsWith("/admin")); return w ? w.focus() : clients.openWindow("/admin"); })); });
