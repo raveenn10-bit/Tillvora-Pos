@@ -206,8 +206,24 @@ const priceLines = async (e: Env) => { const k = await catalog(e), open = k.purc
 for (const p of ["/pricing", "/si/pricing"]) app.get(p, async (c) => {
   const r = await c.env.ASSETS.fetch(c.req.raw); if (!r.ok || !(r.headers.get("Content-Type") ?? "").includes("html")) return r;
   const d = await priceLines(c.env).catch(() => null); if (!d) return r;
-  const offer = d.open ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "Product", name: "TILLVORA POS", description: "Offline point of sale software for shops in Sri Lanka", brand: { "@type": "Brand", name: "TILLVORA" }, image: `${c.env.APP_URL}/img/og.png`, offers: d.k.editions.map((x) => ({ "@type": "Offer", name: x.name, price: (x.amount_cents / 100).toFixed(2), priceCurrency: "LKR", availability: "https://schema.org/InStock", url: `${c.env.APP_URL}/pricing` })) }).replace(/</g, "\\u003c")}</script>` : "";
+  const offer = d.open ? `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "Product", name: "TILLVORA POS", description: "Offline point of sale software for shops in Sri Lanka", brand: { "@type": "Brand", name: "TILLVORA" }, image: `${c.env.APP_URL}/img/og.jpg`, offers: d.k.editions.map((x) => ({ "@type": "Offer", name: x.name, price: (x.amount_cents / 100).toFixed(2), priceCurrency: "LKR", availability: "https://schema.org/InStock", url: `${c.env.APP_URL}/pricing` })) }).replace(/</g, "\\u003c")}</script>` : "";
   return new HTMLRewriter().on("head", { element(e) { if (offer) e.append(offer, { html: true }); } }).on("body", { element(e) { e.append(`<noscript><h2>TILLVORA POS prices</h2><ul>${d.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p>${d.note}</p></noscript>`, { html: true }); } }).transform(r);
+});
+/** The policies are kept in the database, so their pages get the text in force too, for readers that run no scripts. */
+const POLICY: Record<string, string> = { terms: "terms", privacy: "privacy", "refund-policy": "refund", "license-agreement": "license", "delivery-policy": "delivery", "support-policy": "support", "update-policy": "updates", "activation-policy": "activation", "backup-policy": "backup" };
+for (const [slug, kind] of Object.entries(POLICY)) for (const si of [false, true]) app.get(`${si ? "/si" : ""}/${slug}`, async (c) => {
+  const r = await c.env.ASSETS.fetch(c.req.raw); if (!r.ok || !(r.headers.get("Content-Type") ?? "").includes("html")) return r;
+  const p = await c.env.DB.prepare("SELECT body_en, body_si FROM policy_versions WHERE kind = ? AND approved_at IS NOT NULL ORDER BY approved_at DESC LIMIT 1").bind(kind).first<{ body_en: string; body_si: string }>().catch(() => null); if (!p) return r;
+  const html = (si ? p.body_si : p.body_en).split(/\n+/).filter(Boolean).map((l) => (l.startsWith("## ") ? `<h2>${esc(l.slice(3))}</h2>` : `<p>${esc(l.replace(/^- /, ""))}</p>`)).join("");
+  return new HTMLRewriter().on("body", { element(e) { e.append(`<noscript><div class="wrap narrow">${html}</div></noscript>`, { html: true }); } }).transform(r);
+});
+/** One more in today's total. Holds nothing about the visitor; the address is used only to stop one person counting many times. */
+app.post("/api/seen", async (c) => {
+  if (/bot|crawl|spider|lighthouse|headless/i.test(c.req.header("User-Agent") ?? "")) return c.body(null, 204);
+  const b = await input(c, z.object({ what: z.enum(["visit", "pricing", "demo", "whatsapp", "checkout"]), lang: z.enum(["en", "si"]), source: z.enum(["", "direct", "other", "google", "bing", "duckduckgo", "chatgpt", "perplexity", "gemini", "copilot", "claude", "facebook", "instagram", "tiktok", "youtube", "whatsapp"]) }));
+  await limit(c.env, `seen:${c.get("ip")}`, 40, 3600);
+  await c.env.DB.prepare("INSERT INTO visit_counts VALUES (?,?,?,?,1) ON CONFLICT DO UPDATE SET n = n + 1").bind(new Date(Date.now() + 198e5).toISOString().slice(0, 10), b.what, b.source, b.lang).run();
+  return c.body(null, 204);
 });
 app.get("/llms.txt", async (c) => {
   const d = await priceLines(c.env), u = c.env.APP_URL; c.header("Cache-Control", "public, max-age=3600");

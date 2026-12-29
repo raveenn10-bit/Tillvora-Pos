@@ -24,3 +24,12 @@ jobs:
         run: |
           S=https://pos.harshapex.com.lk; curl -s $S/sitemap.xml | grep -o '<loc>[^<]*' | sed 's/<loc>//' | jq -R . | jq -s --arg k 789dc307e083641e4e7dd7cbea30ca8c '{host:"pos.harshapex.com.lk",key:$k,keyLocation:("https://pos.harshapex.com.lk/"+$k+".txt"),urlList:.}' > b.json
           echo "::notice title=IndexNow::$(jq '.urlList|length' b.json) addresses, answer $(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json; charset=utf-8' --data @b.json https://api.indexnow.org/indexnow)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: Speed of the live website (a laboratory measurement, not real visitors)
+        run: |
+          npm i --prefix /tmp/lh lighthouse@12.8.2 >/dev/null 2>&1; S=https://pos.harshapex.com.lk
+          for P in / /pricing /demo /si /guides/pos-system-price-sri-lanka; do
+            npx --prefix /tmp/lh lighthouse $S$P --quiet --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=r.json >/dev/null 2>&1 || true
+            echo "::notice title=Lighthouse $P::$(jq -r '[(.categories|to_entries[]|"\(.key) \((.value.score*100)|round)"),"LCP \(.audits["largest-contentful-paint"].displayValue)","CLS \(.audits["cumulative-layout-shift"].displayValue)"]|join(", ")' r.json)"
+          done

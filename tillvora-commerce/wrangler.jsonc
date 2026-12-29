@@ -5,7 +5,7 @@
   "account_id": "81b702d79604c84dfdde0af9e4d7ce6f",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-08-01",
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/__fixture/*", "/pricing", "/si/pricing", "/llms.txt"], "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/__fixture/*", "/pricing", "/si/pricing", "/llms.txt", "/terms", "/si/terms", "/privacy", "/si/privacy", "/refund-policy", "/si/refund-policy", "/license-agreement", "/si/license-agreement", "/delivery-policy", "/si/delivery-policy", "/support-policy", "/si/support-policy", "/update-policy", "/si/update-policy", "/activation-policy", "/si/activation-policy", "/backup-policy", "/si/backup-policy"], "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" },
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
   // Payments.lk live: real money. To stop selling at once, switch sales off in admin, Settings. For the sandbox set "test". Local work overrides these in .dev.vars.

@@ -27,7 +27,7 @@ test.afterAll(() => { bridge?.kill(); if (dir) rmSync(dir, { recursive: true, fo
 test("every public page renders without scripts, errors or sideways scrolling", async ({ browser, page }) => {
   test.setTimeout(240_000);
   watch(page);
-  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/custom-pos", "/si/custom-pos", "/guide", "/si/guide", "/how-to-buy", "/si/how-to-buy", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
+  const paths = ["/", "/features", "/pricing", "/demo", "/industries", "/custom-pos", "/si/custom-pos", "/guide", "/si/guide", "/guides", "/guides/pos-system-price-sri-lanka", "/si/guides/pos-system-price-sri-lanka", "/guides/how-to-choose-pos", "/si/guides/receipt-printer-and-barcode-scanner", "/security", "/si/security", "/how-to-buy", "/si/how-to-buy", "/faq", "/business/grocery", "/business/pharmacy", "/download", "/requirements", "/changelog", "/support", "/contact", "/privacy", "/terms", "/refund-policy", "/license-agreement", "/activation-policy", "/si/terms", "/si/backup-policy", "/si", "/si/pricing", "/si/business/hardware"];
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const p of paths) {
     await plain.goto(p); await expect(plain.locator("h1"), p).toHaveCount(1); expect(await plain.title()).toBeTruthy();
@@ -121,7 +121,7 @@ test("admin signs in with two factors, approves the change, and the offline file
   for (const [n, k] of [["මුල් පිටුව", "home"], ["ඇණවුම්", "orders"], ["බලපත්‍ර", "licences"]]) { await page.locator(".bar button", { hasText: n }).click(); await page.waitForTimeout(400); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); await page.screenshot({ path: `${SHOTS}/admin-m-${k}.png`, fullPage: true }); }
   for (const [n, k] of [["පැකේජ සහ මිල", "prices"], ["ප්‍රතිපත්ති", "policies"], ["මෘදුකාංග සංස්කරණ", "releases"], ["සැකසුම්", "settings"]]) { await page.locator(".bar button").last().click(); await page.locator(".adm > nav button", { hasText: n }).click(); await page.waitForTimeout(400); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); await page.screenshot({ path: `${SHOTS}/admin-m-${k}.png`, fullPage: true }); }
   await page.locator(".bar button").last().click(); await page.getByRole("button", { name: "English" }).click(); await page.setViewportSize({ width: 1280, height: 800 });
-  for (const t of ["Orders", "Customers", "Packages and prices", "Policies", "Releases", "Questions", "Email", "Activity", "Settings"]) { await page.getByRole("navigation").getByRole("button", { name: t }).click(); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); }
+  for (const t of ["Orders", "Customers", "Packages and prices", "Policies", "Releases", "Questions", "Visitors", "Email", "Activity", "Settings"]) { await page.getByRole("navigation").getByRole("button", { name: t }).click(); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); }
   await page.getByRole("navigation").getByRole("button", { name: "Licences" }).click();
   // A function made for this one customer: refused, switched on by the owner, then the real engine picks it up without a new code
   await expect(pos("custom_sample")).rejects.toThrow("not part of your licence");

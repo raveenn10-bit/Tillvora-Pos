@@ -31,6 +31,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Titles, links, languages and structured data
+        run: node scripts/check-seo.mjs
   windows-engine-tests:
     if: github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     runs-on: windows-latest

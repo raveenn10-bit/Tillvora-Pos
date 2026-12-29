@@ -467,6 +467,17 @@ describe("custom functions", () => {
   });
 });
 
+describe("visit totals", () => {
+  it("count what happened and keep nothing about who", async () => {
+    const b = new Browser(), say = async (x: object, h = {}) => (await b.req("POST", "/api/seen", x, h)).status;
+    expect(await say({ what: "visit", lang: "si", source: "chatgpt" })).toBe(204); expect(await say({ what: "visit", lang: "si", source: "chatgpt" })).toBe(204); expect(await say({ what: "demo", lang: "en", source: "" })).toBe(204);
+    expect(await say({ what: "visit", lang: "en", source: "someone@example.com" })).toBe(400); expect(await say({ what: "anything", lang: "en", source: "" })).toBe(400);
+    const rows = (await env.DB.prepare("SELECT * FROM visit_counts ORDER BY what").all()).results; expect(rows).toHaveLength(2); expect(Object.keys(rows[0]).sort()).toEqual(["day", "lang", "n", "source", "what"]); expect(rows[1].n).toBe(2);
+    expect((await new Browser().req("GET", "/api/admin/visits")).status).toBe(401); const { a } = await adminLogin("owner"); expect((await a.json("GET", "/api/admin/visits")).body.sources).toEqual([{ source: "chatgpt", n: 2 }]);
+    let last = 0; for (let i = 0; i < 45; i++) last = await say({ what: "demo", lang: "en", source: "" }); expect(last).toBe(429);
+  });
+});
+
 describe("hardening", () => {
   const routes = () => [...new Set(adminApi.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} /api/admin${r.path.replace(/^\/api\/admin/, "")}`))];
   it("every admin address refuses a visitor and a signed-in customer", async () => {
