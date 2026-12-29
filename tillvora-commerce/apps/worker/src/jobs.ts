@@ -1,5 +1,6 @@
 import { LocalMail, render, ResendMail, type EmailProvider } from "../../../packages/email";
-import { type Env, isLocal, log, now } from "./env";
+import { audit, type Env, isLocal, log, now, rid } from "./env";
+import { dailyBackup } from "./backup";
 import { mailCode } from "./licensing";
 import { reconcile, releaseHeld } from "./orders";
 type Row = Record<string, any>;
@@ -47,4 +48,17 @@ export async function cron(e: Env) {
   ]);
   const w = await e.DB.prepare("SELECT (SELECT COUNT(*) FROM payment_events WHERE state = 'held') held, (SELECT COUNT(*) FROM email_outbox WHERE state = 'dead') dead, (SELECT COUNT(*) FROM orders WHERE review_flag IS NOT NULL) review").first<Row>();
   if (w && (w.held || w.dead || w.review)) log("needs_attention", w as Record<string, number>);
+  // A failed copy must not stop the mail and payment work above, and it must not be silent
+  let copy = 0; try { await dailyBackup(e, t); } catch (x) { copy = 1; log("backup_failed", { message: String(x).slice(0, 200) }); }
+  await alertOwner(e, t, { ...(w as Record<string, number>), copy });
+}
+/** One email a day at most for each kind of trouble, to every owner. It carries counts only, no names or addresses. */
+async function alertOwner(e: Env, t: number, w: Record<string, number>) {
+  const f = (await e.DB.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action IN ('admin_signin_failed','code_refused','access_refused') AND created_at > ?").bind(t - 3600).first<number>("n")) ?? 0;
+  const kinds: [string, number, string][] = [["signin", f >= 5 ? f : 0, `${f} refused admin sign-ins or actions in the last hour`], ["held", w.held, `${w.held} payment events need a person to look at them`], ["review", w.review, `${w.review} orders are marked for review`], ["mail", w.dead, `${w.dead} emails could not be sent`], ["backup", w.copy, "The daily backup failed"]];
+  for (const [k, n, text] of kinds) if (n) {
+    const job = `alert:${k}:${Math.floor(t / 86400)}`;
+    const r = await e.DB.prepare("INSERT INTO email_outbox (id, job_key, to_email, template, locale, data_json, next_at, created_at) SELECT ?1 || substr(a.id, 1, 12), ?2 || ':' || a.id, a.email, 'alert', 'en', ?3, ?4, ?4 FROM admin_users a JOIN role_assignments x ON x.admin_id = a.id AND x.role = 'owner' WHERE a.active = 1 ON CONFLICT DO NOTHING").bind(rid("eml"), job, JSON.stringify({ text, url: `${e.APP_URL}/admin` }), t).run();
+    if (r.meta.changes) await audit(e, "timer", "owner_alerted", k, { data: { n } }).run();
+  }
 }

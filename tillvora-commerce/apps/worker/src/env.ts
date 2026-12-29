@@ -29,6 +29,13 @@ export class Fail extends Error { constructor(public status: 400 | 401 | 403 | 4
 export const setting = async (e: Env, k: string) => (await e.DB.prepare("SELECT value FROM application_settings WHERE key = ?").bind(k).first<string>("value")) ?? "";
 export const audit = (e: Env, actor: string, action: string, target: string, o: { outcome?: string; reason?: string; data?: unknown } = {}) =>
   e.DB.prepare("INSERT INTO audit_logs (actor, action, target, outcome, reason, data_json, created_at) VALUES (?,?,?,?,?,?,?)").bind(actor, action, target, o.outcome ?? "ok", o.reason ?? null, o.data ? JSON.stringify(o.data) : null, now());
+/** One home or office gets a whole /64 of IPv6 addresses, so a limit per single address could be walked around. */
+export function network(ip: string) {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [a, b] = ip.toLowerCase().split("::"), h = a ? a.split(":") : [], z = b ? b.split(":") : [];
+  const full = b === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - z.length)).fill("0"), ...z];
+  return `${full.slice(0, 4).map((x) => parseInt(x || "0", 16).toString(16)).join(":")}::/64`;
+}
 export async function limit(e: Env, bucket: string, max: number, seconds: number) {
   const t = now(), key = await sha(bucket);
   const r = await e.DB.prepare("INSERT INTO rate_limits VALUES (?1, 1, ?2) ON CONFLICT(bucket) DO UPDATE SET count = CASE WHEN resets_at <= ?3 THEN 1 ELSE count + 1 END, resets_at = CASE WHEN resets_at <= ?3 THEN ?2 ELSE resets_at END RETURNING count").bind(key, t + seconds, t).first<{ count: number }>();

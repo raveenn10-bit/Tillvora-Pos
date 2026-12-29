@@ -3,7 +3,9 @@ import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } fro
 import { env as rawEnv } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../apps/worker/src/index";
-import type { Env } from "../apps/worker/src/env";
+import { adminApi } from "../apps/worker/src/admin";
+import { type Env, network } from "../apps/worker/src/env";
+import { backup } from "../apps/worker/src/backup";
 import { sealTotp, totpAt } from "../apps/worker/src/auth";
 import { cron, sendMail } from "../apps/worker/src/jobs";
 import { sign, verifySignature } from "../packages/payments";
@@ -422,6 +424,95 @@ describe("email", () => {
     await env.DB.batch([env.DB.prepare("DELETE FROM prices WHERE id = 'price_tmp'"), env.DB.prepare("UPDATE prices SET active = 1 WHERE id = 'price_std_2'")]);
   });
   it("escapes names and cannot be given extra headers", () => { const m = render("paid", "si", { order: "x\r\nBcc: a@b.c", name: "<img onerror=x>", item: "i", total: "t", url: "https://a/?x=\"" }, "k", "a@b.c"); expect(m.html).not.toContain("<img onerror"); expect(m.subject).not.toMatch(/[\r\n]/); expect(m.html).toContain("ස්තූතියි"); });
+});
+
+const paid = async () => { const b = new Browser(), o = await buy(b); await hook(paidEvent(o)); return [b, o] as const; };
+const inAs = async (e: string) => (await signIn(e)).b;
+/** Two unrelated shops. B holds a real sign-in and real records, and tries every address with A's numbers. */
+describe("one shop cannot reach another", () => {
+  it("every customer address refuses the other shop's records", async () => {
+    const [a, oa] = await paid(), b0 = new Browser(), ob = await buy(b0, { email: "kamal@other.lk", name: "Kamal" }); await hook(paidEvent(ob));
+    const b = await inAs("kamal@other.lk"), A = await inAs("nimal@example.com");
+    const x = (await a.json("GET", `/api/orders/${oa}/status`)).body, lic = x.licenses[0], file = x.files[0].id;
+    await A.req("POST", "/api/activation/request", { license_id: lic.license_id, request: await (await device()).make() });
+    const act = (await A.json("GET", "/api/account")).body.devices[0].id, rec = x.receipt;
+    const before = [await one("activations"), await one("activation_codes"), await one("download_grants"), await one("transfer_requests"), await one("payment_attempts")];
+    for (const [m, p, body] of [
+      ["GET", `/api/orders/${oa}/status`], ["POST", `/api/orders/${oa}/reconcile`, {}], ["POST", `/api/orders/${oa}/pay`, {}], ["GET", `/api/receipts/${rec}`],
+      ["POST", `/api/licenses/${lic.license_id}/activation-code`, {}], ["POST", "/api/activation/request", { license_id: lic.license_id, request: await (await device("Thief")).make() }],
+      ["POST", `/api/licenses/${lic.license_id}/transfer-request`, { activation_id: act, reason: "It is mine", confirm: true }], ["POST", "/api/download-grants", { entitlement_id: lic.entitlement_id, artifact_id: file }],
+    ] as [string, string, object?][]) for (const who of [b, new Browser()]) expect([401, 404, 409], `${m} ${p}`).toContain((await who.req(m, p, body)).status);
+    expect([await one("activations"), await one("activation_codes"), await one("download_grants"), await one("transfer_requests"), await one("payment_attempts")]).toEqual(before);
+    const mine = JSON.stringify((await b.json("GET", "/api/account")).body);
+    for (const secret of [oa, lic.license_id, rec, "nimal", "Nimal", act]) expect(mine).not.toContain(secret);
+    expect((await b.json("GET", "/api/account")).body.orders.map((o: Any) => o.id)).toEqual([ob]);
+  });
+  it("a request that names its own customer, price, state or role is refused", async () => {
+    for (const x of [{ customer_id: "x" }, { total_cents: 1 }, { payment_state: "paid" }, { environment: "live" }, { role: "owner" }]) expect((await new Browser().req("POST", "/api/checkout", { ...order(), ...x })).status, JSON.stringify(x)).toBe(400);
+    expect(await one("orders")).toBe(0);
+  });
+});
+
+describe("hardening", () => {
+  const routes = () => [...new Set(adminApi.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} /api/admin${r.path.replace(/^\/api\/admin/, "")}`))];
+  it("every admin address refuses a visitor and a signed-in customer", async () => {
+    await paid(); const list = routes(); expect(list.length).toBeGreaterThan(30);
+    for (const who of [new Browser(), await inAs("nimal@example.com")]) for (const r of list) { const [m, p] = r.split(" "); expect((await who.req(m, p.replace(/:\w+/g, "x"), m === "GET" ? undefined : {})).status, r).toBe(401); }
+  });
+  it("each role opens only its own part, and a refusal is written down", async () => {
+    const can: Record<string, string[]> = { support: ["orders", "customers", "licenses", "tickets", "email"], finance: ["orders", "customers", "audit"], release: ["releases"], admin: ["orders", "customers", "licenses", "tickets", "email", "products", "releases", "audit"] };
+    for (const [role, ok] of Object.entries(can)) {
+      const { a } = await adminLogin(role);
+      for (const p of ["orders", "customers", "licenses", "tickets", "email", "products", "releases", "audit", "settings", "policies", "portfolio"]) expect((await a.req("GET", `/api/admin/${p}`)).status, `${role} ${p}`).toBe(ok.includes(p) ? 200 : 403);
+    }
+    expect(await num("SELECT COUNT(*) n FROM audit_logs WHERE action = 'access_refused' AND actor = 'adm_support' AND reason = 'settings.edit'")).toBeGreaterThan(0);
+  });
+  it("large requests are refused, with or without a stated length", async () => {
+    const big = JSON.stringify({ x: "y".repeat(70_000) });
+    for (const p of ["/api/quote", "/api/checkout", "/api/support", "/api/activation/complete"]) expect((await new Browser().req("POST", p, big)).status, p).toBe(413);
+    const s = new ReadableStream({ start(c) { for (let i = 0; i < 8; i++) c.enqueue(new Uint8Array(10_000).fill(32)); c.close(); } }), x = createExecutionContext();
+    expect((await worker.fetch(new Request(`${env.APP_URL}/api/quote`, { method: "POST", body: s, headers: { Origin: env.APP_URL, "Content-Type": "application/json" } }) as Any, env, x)).status).toBe(413); await waitOnExecutionContext(x);
+  });
+  it("private answers are not cached, framed or indexed; the price list may be indexed", async () => {
+    const h = (await new Browser().req("GET", "/api/account")).headers;
+    expect([h.get("Cache-Control"), h.get("X-Frame-Options"), h.get("X-Robots-Tag"), h.get("X-Content-Type-Options")]).toEqual(["no-store", "DENY", "noindex", "nosniff"]); expect(h.get("Content-Security-Policy")).toContain("frame-ancestors 'none'"); expect(h.get("Access-Control-Allow-Origin")).toBeNull();
+    expect((await new Browser().req("GET", "/llms.txt")).headers.get("X-Robots-Tag")).toBeNull();
+  });
+  it("the workers.dev address serves only the release build", async () => {
+    const get = async (p: string) => { const x = createExecutionContext(), r = await worker.fetch(new Request(`https://tillvora.example.workers.dev${p}`) as Any, env, x); await waitOnExecutionContext(x); return r.status; };
+    expect(await get("/api/catalog")).toBe(404); expect(await get("/api/admin/me")).toBe(404); expect(await get("/api/ci/file")).toBe(401);
+  });
+  it("one IPv6 network counts as one visitor", async () => {
+    expect([network("2001:db8:1:2:aaaa::1"), network("2001:db8:1:2:bbbb:1:2:3")]).toEqual(["2001:db8:1:2::/64", "2001:db8:1:2::/64"]);
+    expect(network("2001:db8::1")).toBe("2001:db8:0:0::/64"); expect(network("203.0.113.9")).toBe("203.0.113.9"); expect(network("::1")).toBe("0:0:0:0::/64");
+    let last = 0; for (let i = 0; i < 6; i++) last = (await new Browser().req("POST", "/api/support", { email: "a@b.lk", subject: "Hello", message: "A question here" }, { "CF-Connecting-IP": `2001:db8:9:9::${i}` })).status;
+    expect(last).toBe(429);
+  });
+  it("signing out everywhere ends the other sign-ins, and only of that person", async () => {
+    await paid(); const o = await buy(new Browser(), { email: "kamal@other.lk" }); expect(o).toBeTruthy();
+    const a = await inAs("nimal@example.com"), a2 = await inAs("nimal@example.com"), k = await inAs("kamal@other.lk");
+    expect((await a.req("POST", "/api/auth/logout-all", {})).status).toBe(200);
+    expect([(await a2.req("GET", "/api/account")).status, (await k.req("GET", "/api/account")).status]).toEqual([401, 200]);
+  });
+  it("a switched-off administrator loses access at once", async () => { const { a } = await adminLogin("owner"); await env.DB.prepare("UPDATE admin_users SET active = 0").run(); expect((await a.req("GET", "/api/admin/orders")).status).toBe(401); });
+  it("a discount code needs a fresh authenticator code", async () => {
+    const { a, code } = await adminLogin("owner"), c = { code: "NEW10", percent_bps: 1000, amount_cents: 0, max_uses: 1, expires_at: null, active: true };
+    expect((await a.req("POST", "/api/admin/coupons", c)).status).toBe(400); expect((await a.req("POST", "/api/admin/coupons", { ...c, totp: "000000" })).status).toBe(403);
+    expect((await a.req("POST", "/api/admin/coupons", { ...c, totp: await code() })).status).toBe(200);
+  });
+  it("repeated refused sign-ins reach the owner once, without private details", async () => {
+    await adminLogin("owner"); mails.length = 0;
+    await env.DB.batch(Array.from({ length: 6 }, () => env.DB.prepare("INSERT INTO audit_logs (actor, action, target, outcome, created_at) VALUES ('adm_owner','admin_signin_failed','203.0.113.9','refused',?)").bind(Math.floor(Date.now() / 1000))));
+    await cron(env); await cron(env); await sendMail(env);
+    const m = mails.filter((x) => /needs your attention/.test(x.subject)); expect(m).toHaveLength(1); expect(m[0].text).not.toContain("203.0.113.9");
+  });
+  it("the daily copy has the orders, but no sign-ins, links or codes, and old copies go", async () => {
+    await paid(); await inAs("nimal@example.com"); await env.RELEASES!.put("backups/2020-01-01.json.gz", "old"); await env.RELEASES!.put("releases/keep", "x");
+    const r = (await backup(env))!, o = await env.RELEASES!.get(r.key), d = JSON.parse(await new Response(o!.body.pipeThrough(new DecompressionStream("gzip"))).text());
+    expect(d.tables.orders).toHaveLength(1); expect(d.counts.licenses).toBe(1);
+    for (const t of ["sessions", "email_verification_tokens", "activation_codes", "download_grants"]) expect(d.tables[t]).toBeUndefined();
+    expect(JSON.stringify(d)).not.toContain("#token="); expect(await env.RELEASES!.head("backups/2020-01-01.json.gz")).toBeNull(); expect(await env.RELEASES!.head("releases/keep")).not.toBeNull();
+  });
 });
 
 describe("licence contract", () => {

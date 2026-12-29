@@ -109,7 +109,7 @@ adminApi.post("/products/:id/price", async (c) => {
   await c.env.DB.batch([c.env.DB.prepare("UPDATE prices SET active = 0 WHERE edition_id = ? AND active = 1").bind(id), c.env.DB.prepare("INSERT INTO prices VALUES (?,?,'LKR',?,1,?,?)").bind(rid("prc"), id, b.amount_cents, b.approve ? now() : null, now()), audit(c.env, a.id, "price_changed", id, { data: { amount: b.amount_cents, approved: b.approve } })]);
   return c.json({ ok: true });
 });
-adminApi.post("/coupons", async (c) => { const a = await admin(c, "products.edit"), b = await body(c, z.object({ code: z.string().toUpperCase().regex(/^[A-Z0-9-]{3,30}$/), percent_bps: z.number().int().min(0).max(9000), amount_cents: z.number().int().min(0), max_uses: z.number().int().positive().nullable(), expires_at: z.number().int().nullable(), active: z.boolean() })); if (!b.percent_bps && !b.amount_cents) throw new Fail(400, "INVALID", "Enter a percentage or an amount."); await c.env.DB.batch([c.env.DB.prepare("INSERT INTO coupons (code, percent_bps, amount_cents, max_uses, expires_at, active, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(code) DO UPDATE SET percent_bps = ?2, amount_cents = ?3, max_uses = ?4, expires_at = ?5, active = ?6").bind(b.code, b.percent_bps, b.amount_cents, b.max_uses, b.expires_at, b.active ? 1 : 0, now()), audit(c.env, a.id, "coupon_saved", b.code)]); return c.json({ ok: true }); });
+adminApi.post("/coupons", async (c) => { const a = await admin(c, "products.edit"), b = await body(c, z.object({ code: z.string().toUpperCase().regex(/^[A-Z0-9-]{3,30}$/), percent_bps: z.number().int().min(0).max(9000), amount_cents: z.number().int().min(0), max_uses: z.number().int().positive().nullable(), expires_at: z.number().int().nullable(), active: z.boolean(), totp: z.string() })); await stepUp(c, a, b.totp); if (!b.percent_bps && !b.amount_cents) throw new Fail(400, "INVALID", "Enter a percentage or an amount."); await c.env.DB.batch([c.env.DB.prepare("INSERT INTO coupons (code, percent_bps, amount_cents, max_uses, expires_at, active, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(code) DO UPDATE SET percent_bps = ?2, amount_cents = ?3, max_uses = ?4, expires_at = ?5, active = ?6").bind(b.code, b.percent_bps, b.amount_cents, b.max_uses, b.expires_at, b.active ? 1 : 0, now()), audit(c.env, a.id, "coupon_saved", b.code)]); return c.json({ ok: true }); });
 
 adminApi.get("/portfolio", async (c) => { await admin(c, "settings.edit"); return c.json(await list(c.env, "SELECT * FROM portfolio ORDER BY sort")); });
 /** Showing a project needs the owner's word that the client agreed; the date is kept. */
@@ -139,6 +139,7 @@ adminApi.put("/releases/:id/artifacts/:kind", async (c) => {
   return c.json({ ok: true });
 });
 adminApi.post("/releases/:id/state", async (c) => {
+  await admin(c, "releases.edit"); // before the request is read, so a stranger learns nothing from the answer
   const b = await body(c, z.object({ state: z.enum(["verified", "published", "withdrawn"]), signed: z.boolean().optional(), malware_scan: z.string().max(200).optional(), reason, totp: z.string() })), id = c.req.param("id");
   const a = await admin(c, b.state === "verified" ? "releases.edit" : "releases.publish");
   await stepUp(c, a, b.totp);
