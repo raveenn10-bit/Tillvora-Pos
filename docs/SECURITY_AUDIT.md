@@ -27,8 +27,8 @@ There is **no** shared POS database, no branch or device synchronisation, no sub
 | 11 | Low | No way to end all sign-ins after losing a phone or computer | Fixed |
 | 12 | Low | One admin action read the request before checking the sign-in | Fixed |
 | 13 | Low | GitHub actions were named by a movable tag; no automatic secret or Rust package check | Fixed |
-| 14 | Low | The shop database file on the counter computer is not encrypted | Open, see REMAINING_RISKS.md |
-| 15 | Info | 5 Rust packages (zbus, zvariant family) are no longer maintained. They belong to the Linux build and are not in the Windows program | Open, no action |
+| 14 | Low | The shop database file on the counter computer was not encrypted | Fixed in version 1.3.0 |
+| 15 | Info | 7 Rust packages are marked as no longer maintained, without a known weakness: the zbus and zvariant family (Linux build only), chrono and chrono-tz | Open, no action |
 | 16 | Info | 5 style warnings from clippy in the engine | Open, no effect |
 
 No Critical finding. No exposed secret.
@@ -43,7 +43,7 @@ All 32 commits on every branch and the built website were searched for ten kinds
 | Tool | Result |
 |---|---|
 | npm audit, website and program | 0 known weaknesses |
-| cargo audit | 0 known weaknesses, 5 "unmaintained" notes |
+| cargo audit | 0 known weaknesses, 7 "unmaintained" notes |
 | tools/scan-secrets.py, full history | 0 found; a planted key was caught |
 | cargo clippy, TypeScript | no errors |
 | Gitleaks, OSV-Scanner, Semgrep rules, CodeQL, OWASP ZAP | **Not run.** Their downloads are blocked where this audit was done. The scans above and the tests stand in for part of them |

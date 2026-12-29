@@ -5,7 +5,9 @@ No system is impossible to break into. These remain:
 |---|---|---|
 | No real card payment has been made with the live keys | High for sales | Make one purchase before advertising |
 | Installer without a code signature | Medium | Buy a certificate. Until then the SHA-256 is shown on the download page |
-| Someone with Windows administrator rights on the counter computer can copy or change the shop's database file | Medium | Windows password, BitLocker, a separate Windows user for cashiers, backups with a password |
+| The shop database is encrypted, but someone who signs in to Windows on that same computer can reach the key, because every cashier account must open the store | Medium | Windows password, a separate Windows user for cashiers, BitLocker |
+| Backups are open files until the shop sets a backup password. A forgotten password cannot be recovered | Medium | The Backup screen asks for it. Write it on paper |
+| After Windows is installed again, the old database file does not open | Medium | Restore the latest backup; keep one on a USB drive |
 | A computer already activated keeps working after a refund, because it never goes online | Low | Accepted when the product was designed |
 | Admin depends on one email account and one phone | Medium | Turn on two-step sign-in for that email; add a second owner |
 | No cloud staging site | Medium | See ENVIRONMENT_SETUP.md |

@@ -179,13 +179,13 @@ fn dpapi(data: &[u8], protect: bool) -> AppResult<Vec<u8>> {
         Ok(v)
     }
 }
-fn seal(b: &[u8]) -> AppResult<Vec<u8>> {
+pub(crate) fn seal(b: &[u8]) -> AppResult<Vec<u8>> {
     #[cfg(windows)]
     return dpapi(b, true);
     #[cfg(not(windows))]
     Ok(b.to_vec())
 }
-fn unseal(b: &[u8]) -> AppResult<Vec<u8>> {
+pub(crate) fn unseal(b: &[u8]) -> AppResult<Vec<u8>> {
     #[cfg(windows)]
     return dpapi(b, false);
     #[cfg(not(windows))]

@@ -385,6 +385,18 @@ test("backup, then restore brings the store back", async () => {
   await page.getByLabel("Password", { exact: true }).fill("nimal-pass-1");
   await page.getByRole("button", { name: "Sign in" }).click();
   await nav("Backup");
+  await expect(page.getByText(/store database is encrypted/)).toBeVisible();
+  await expect(page.getByText(/opened by anyone/)).toBeVisible();
+  await page.getByRole("button", { name: "Set backup password" }).click();
+  await page.getByLabel("New backup password").fill("shop-backup-1");
+  await page.getByLabel("Type it again").fill("shop-backup-2");
+  await page.getByLabel("Your sign-in password").fill("nimal-pass-1");
+  await page.getByRole("button", { name: "Protect all backups" }).click();
+  await expect(page.getByText("The two passwords are not the same.").first()).toBeVisible();
+  await page.getByLabel("Type it again").fill("shop-backup-1");
+  await page.getByRole("button", { name: "Protect all backups" }).click();
+  await expect(page.getByText("Automatic backups are protected with your password.")).toBeVisible();
+  await shot("16-protection");
   await page.getByRole("button", { name: "Back up now" }).click();
   await expect(page.getByText(/Backup checked and saved/)).toBeVisible();
   await nav("Products & stock");

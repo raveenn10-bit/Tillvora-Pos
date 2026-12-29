@@ -13,4 +13,7 @@
 | Sign-in checked before the request is read, on release changes | `admin.ts` |
 | Actions fixed to exact commits; secret, npm and Rust checks on every push and every week | `.github/workflows`, `tools/scan-secrets.py` |
 
-All paths are under `tillvora-commerce/` unless they start with `.github` or `tools`. No database change is needed.
+| **Version 1.3.0 of the program:** the store database is encrypted with SQLCipher (AES-256). Its random key is sealed by Windows for that computer, in two copies. An existing store is converted once, after a verified backup and a comparison of every table; a power cut in the middle loses nothing | `tillvora-pos/src-tauri/core/src/db/crypt.rs` |
+| One password for all automatic backups, also applied to those already on the computer | `db/backup.rs`, `src/screens/Backup.tsx` |
+
+Other paths are under `tillvora-commerce/` unless they start with `.github` or `tools`. No database change is needed.

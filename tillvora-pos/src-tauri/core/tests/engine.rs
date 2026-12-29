@@ -41,7 +41,7 @@ impl T {
         }
     }
     fn db(&self) -> Connection {
-        Connection::open(self.dir.path().join("Database/tillvora.db")).unwrap()
+        tillvora_core::db::crypt::open_live(&DataDirectories::at(self.dir.path()).unwrap()).unwrap()
     }
     fn num(&self, q: &str) -> i64 {
         self.db().query_row(q, [], |r| r.get(0)).unwrap()

@@ -16,6 +16,9 @@ $acl = (icacls $data) -join "`n"; Write-Host $acl
 Ok "data folder is limited to SYSTEM, Administrators and signed-in people" ($acl -match "INTERACTIVE" -and $acl -notmatch "Everyone" -and $acl -notmatch "BUILTIN\\Users")
 Launch "first-start"
 Ok "the store database was created" ((Get-Item $db).Length -gt 0)
+$fs = [IO.File]::Open($db, "Open", "Read", "ReadWrite"); $head = New-Object byte[] 15; [void]$fs.Read($head, 0, 15); $fs.Close()
+Ok "the store database is encrypted on the disk" ([Text.Encoding]::ASCII.GetString($head) -ne "SQLite format 3")
+Ok "the store key is sealed by Windows" ([Convert]::FromBase64String((Get-Content "$data\Device\store.key" -Raw).Trim()).Length -gt 100)
 $id = Get-ChildItem $data -Recurse -Filter device.json | Select-Object -First 1
 if ($id) { Ok "the device key is not stored in plain text" ((Get-Content $id.FullName -Raw | ConvertFrom-Json).key.Length -gt 100) }
 Setup $Installer "/S"

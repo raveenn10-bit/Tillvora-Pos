@@ -20,4 +20,12 @@ A password is optional. **If you lose the password, nobody can open the backup.*
 3. The licence does not move with the backup. Ask for **Change computer** in your account on the website.
 
 ## Where the data is
-`C:\ProgramData\TillvoraPOS`. Uninstalling the program leaves it there. The database is not encrypted on the disk: use BitLocker and a Windows password if other people can reach the computer.
+`C:\ProgramData\TillvoraPOS`. Uninstalling the program leaves it there. The database is encrypted (from version 1.3) and opens only on this Windows installation. A copied file is of no use elsewhere. Someone who can sign in to Windows on this computer could still reach it, so keep a Windows password.
+
+## Protect the backups too
+A backup must open on a new computer, so it does not use the key of the old one. Open **Backup**, then **Set backup password**. The backups already on this computer and all new ones then need it. Copies already on a USB drive are not changed.
+
+**Write the password on paper.** Without it nobody can open the backups, not even us.
+
+## Windows was installed again on the same computer
+The old database file no longer opens. Rename the folder `C:\ProgramData\TillvoraPOS\Database`, start the program and restore your latest backup. This is why a backup on a USB drive matters.

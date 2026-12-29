@@ -71,7 +71,7 @@ fn access(cmd: &str) -> Option<Access> {
         "repair_list" | "repair_save" | "warranty_check" => Any(&["repairs.manage"]),
         "report_summary" | "report_table" | "report_export" | "dashboard" => Any(&["reports.financial"]),
         "config_save" | "template_save" | "logo_save" | "license_request" | "license_install" | "license_activate" => Any(&["settings.manage"]),
-        "backup_create" | "backup_list" | "backup_verify" | "backup_restore" => Any(&["backup.manage"]),
+        "backup_create" | "backup_list" | "backup_password" | "backup_protection" | "backup_verify" | "backup_restore" => Any(&["backup.manage"]),
         "user_list" | "user_save" => Any(&["users.manage"]),
         _ => return None,
     })
@@ -105,11 +105,14 @@ impl Core {
             }
         }
         recover_interrupted_restore(&dirs)?;
-        let mut conn = db::open_configured_connection(&dirs.database_path)?;
-        if db::needs_upgrade(&conn)? {
+        db::crypt::settle(&dirs)?;
+        let mut conn = db::crypt::open_live(&dirs)?;
+        let plain = !db::crypt::is_encrypted(&dirs) && admin::initialized(&conn)?;
+        if plain || db::needs_upgrade(&conn)? {
             pre_upgrade_copy(&conn, &dirs)?;
         }
         db::run_migrations(&mut conn)?;
+        let conn = db::crypt::protect_existing(conn, &dirs)?;
         Ok(Self { inner: Mutex::new(Inner { conn, user: None, locked: false, last_active: Instant::now(), approvals: Approvals::new() }), dirs })
     }
 
@@ -362,16 +365,33 @@ fn run(c: &mut Ctx, cmd: &str, a: Value) -> AppResult<Value> {
             }
             Ok(v.into())
         }
+        "backup_protection" => Ok(json!({ "password_set": db::crypt::backup_password(c.dirs).is_some(), "database_encrypted": db::crypt::is_encrypted(c.dirs) })),
+        "backup_password" => {
+            c.reauth(&s(&a, "admin_password"))?;
+            let p = pass(&a);
+            if p.as_ref().is_some_and(|p| p.chars().count() < 8) {
+                return invalid("Use a backup password of at least 8 characters");
+            }
+            db::crypt::set_backup_password(c.dirs, p.as_deref())?;
+            let n = match &p { Some(p) => backup::protect_old(c.conn, c.dirs, p)?, None => 0 };
+            audit(c.conn, biz, Some(c.me.user_id), if p.is_some() { "BACKUP_PASSWORD_SET" } else { "BACKUP_PASSWORD_REMOVED" }, "backup", "password", None, None)?;
+            Ok(json!({ "protected": n }))
+        }
         "backup_verify" => {
             let p = s(&a, "path");
+            // This computer's own password is tried first; a file from elsewhere asks for its own
             if backup::is_encrypted(Path::new(&p)) && pass(&a).is_none() {
+                if let Some(v) = db::crypt::backup_password(c.dirs).and_then(|own| backup::verify(c.dirs, Path::new(&p), Some(&own)).ok()) {
+                    return Ok(v);
+                }
                 return Ok(json!({ "encrypted": true }));
             }
             backup::verify(c.dirs, Path::new(&p), pass(&a).as_deref())
         }
         "backup_restore" => {
             c.reauth(&s(&a, "admin_password"))?;
-            backup::restore(c.conn, c.dirs, Path::new(&s(&a, "path")), pass(&a).as_deref(), Some(c.me.user_id))
+            let pw = pass(&a).or_else(|| db::crypt::backup_password(c.dirs));
+            backup::restore(c.conn, c.dirs, Path::new(&s(&a, "path")), pw.as_deref(), Some(c.me.user_id))
         }
         // Licence
         "license_status" => license::status(c.conn, c.dirs),

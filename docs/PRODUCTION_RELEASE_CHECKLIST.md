@@ -4,14 +4,14 @@
 | Critical and High findings fixed | Yes, on this branch |
 | No exposed secret | Yes |
 | Separation and role tests | Yes |
-| POS workflows | Yes, 57 tests |
+| POS workflows | Yes, 61 tests |
 | Website build | Yes |
 | Database changes | None |
 | Backup restored | Yes, with test data |
 | Security tests on a cloud staging site | **No.** Done on the local test site |
 | Alerts and going back | Ready |
-| Remaining risks accepted by the owner | **Waiting** |
-| Owner's yes for release | **Waiting** |
+| Remaining risks accepted by the owner | Yes, 29 December 2026 |
+| Owner's yes for release | Yes, 29 December 2026 |
 
 ## After the yes
 1. Merge to `main`. Cloudflare builds and releases by itself.

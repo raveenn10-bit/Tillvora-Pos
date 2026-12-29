@@ -4,11 +4,10 @@ use crate::error::{AppError, AppResult};
 use crate::util::{setting, setting_i64};
 use chacha20poly1305::{aead::Aead, KeyInit, XChaCha20Poly1305, XNonce};
 use rand::RngCore;
-use rusqlite::{backup::Backup, params};
+use rusqlite::params;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Write};
-use std::time::Duration;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 const PRODUCT: &str = "TILLVORA POS";
@@ -49,23 +48,66 @@ fn key(pass: &str, salt: &[u8]) -> AppResult<[u8; 32]> {
     Ok(k)
 }
 
+fn protect(data: &[u8], p: &str) -> AppResult<Vec<u8>> {
+    if p.chars().count() < 8 {
+        return err("Use a backup password of at least 8 characters");
+    }
+    let (mut salt, mut nonce) = ([0u8; 16], [0u8; 24]);
+    rand::rngs::OsRng.fill_bytes(&mut salt);
+    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    let c = XChaCha20Poly1305::new((&key(p, &salt)?).into()).encrypt(XNonce::from_slice(&nonce), data).map_err(|_| AppError::Backup("Encryption failed".into()))?;
+    Ok([MAGIC.as_slice(), &salt, &nonce, &c].concat())
+}
+fn write_checked(dest: &Path, tag: &str, data: &[u8]) -> AppResult<PathBuf> {
+    let path = dest.join(format!("TillvoraPOS_{tag}.tvbak"));
+    let part = path.with_extension("part");
+    {
+        let mut f = fs::File::create(&part)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+    }
+    fs::rename(&part, &path)?;
+    // Read the file back from the destination: a failing USB stick is found now, not on the day it is needed.
+    if sha(&fs::read(&path)?) != sha(data) {
+        let _ = fs::remove_file(&path);
+        return err("The backup could not be read back correctly from the destination drive");
+    }
+    Ok(path)
+}
+/// Adds the password to the open backups already in the program's own folder. Each is replaced only by a checked copy.
+pub fn protect_old(conn: &Connection, dirs: &DataDirectories, p: &str) -> AppResult<usize> {
+    let mut n = 0;
+    for e in fs::read_dir(&dirs.backups_dir)?.flatten() {
+        let f = e.path();
+        if f.extension().is_none_or(|x| x != "tvbak") || is_encrypted(&f) {
+            continue;
+        }
+        let data = protect(&fs::read(&f)?, p)?;
+        let part = f.with_extension("part");
+        fs::write(&part, &data)?;
+        if fs::read(&part)? != data {
+            let _ = fs::remove_file(&part);
+            return err("A backup could not be read back correctly");
+        }
+        fs::rename(&part, &f)?;
+        conn.execute("UPDATE backup_history SET is_encrypted = 1, sha256_checksum = ?1, file_size_bytes = ?2 WHERE backup_path = ?3", params![sha(&data), data.len() as i64, f.to_string_lossy()])?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// Writes one archive: consistent database copy, every asset, and a manifest with a digest per file.
 pub fn create(conn: &Connection, dirs: &DataDirectories, target: Option<&Path>, kind: &str, user: Option<i64>, passphrase: Option<&str>) -> AppResult<Value> {
     let dest = target.unwrap_or(&dirs.backups_dir);
     fs::create_dir_all(dest)?;
     let tag = format!("{}_{}", chrono::Utc::now().format("%Y%m%d_%H%M%S"), &uuid::Uuid::new_v4().simple().to_string()[..6]);
-    let stage = dirs.database_dir.join(format!("backup-stage-{tag}.db"));
+    // Without a password of its own, a backup gets the one set for automatic backups
+    let own = passphrase.is_none().then(|| crypt::backup_password(dirs)).flatten();
+    let passphrase = passphrase.or(own.as_deref());
     let made = (|| -> AppResult<Vec<u8>> {
-        let mut dst = Connection::open(&stage)?;
-        Backup::new(conn, &mut dst)?.run_to_completion(500, Duration::from_millis(2), None)?;
-        dst.execute_batch("PRAGMA journal_mode = DELETE;")?;
-        let ok: String = dst.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
-        if ok != "ok" {
-            return err(format!("The copied database failed its integrity check: {ok}"));
-        }
-        let store: Option<String> = dst.query_row("SELECT store_name FROM businesses LIMIT 1", [], |r| r.get(0)).ok();
-        drop(dst);
-        let mut files = vec![("Database/tillvora.db".to_string(), stage.clone())];
+        let store: Option<String> = conn.query_row("SELECT store_name FROM businesses LIMIT 1", [], |r| r.get(0)).ok();
+        let mut db = Some(crypt::plain_bytes(conn)?);
+        let mut files = vec![("Database/tillvora.db".to_string(), PathBuf::new())];
         for d in ASSET_DIRS {
             walk(&dirs.root.join(d), d, &mut files)?;
         }
@@ -74,7 +116,7 @@ pub fn create(conn: &Connection, dirs: &DataDirectories, target: Option<&Path>, 
         let e = |e: zip::result::ZipError| AppError::Backup(e.to_string());
         let mut list = vec![];
         for (name, p) in &files {
-            let b = fs::read(p)?;
+            let b = match db.take() { Some(b) => b, None => fs::read(p)? }; // the database comes first
             list.push(json!({ "path": name, "size": b.len(), "sha256": sha(&b) }));
             z.start_file(name.as_str(), o).map_err(e)?;
             z.write_all(&b)?;
@@ -84,32 +126,12 @@ pub fn create(conn: &Connection, dirs: &DataDirectories, target: Option<&Path>, 
         z.write_all(m.to_string().as_bytes())?;
         Ok(z.finish().map_err(e)?.into_inner())
     })();
-    let _ = fs::remove_file(&stage);
     let mut data = made?;
     if let Some(p) = passphrase {
-        if p.chars().count() < 8 {
-            return err("Use a backup password of at least 8 characters");
-        }
-        let (mut salt, mut nonce) = ([0u8; 16], [0u8; 24]);
-        rand::rngs::OsRng.fill_bytes(&mut salt);
-        rand::rngs::OsRng.fill_bytes(&mut nonce);
-        let c = XChaCha20Poly1305::new((&key(p, &salt)?).into()).encrypt(XNonce::from_slice(&nonce), data.as_slice()).map_err(|_| AppError::Backup("Encryption failed".into()))?;
-        data = [MAGIC.as_slice(), &salt, &nonce, &c].concat();
+        data = protect(&data, p)?;
     }
-    let path = dest.join(format!("TillvoraPOS_{tag}.tvbak"));
-    let part = path.with_extension("part");
-    {
-        let mut f = fs::File::create(&part)?;
-        f.write_all(&data)?;
-        f.sync_all()?;
-    }
-    fs::rename(&part, &path)?;
-    // Read the file back from the destination: a failing USB stick is found now, not on the day it is needed.
+    let path = write_checked(dest, &tag, &data)?;
     let sum = sha(&data);
-    if sha(&fs::read(&path)?) != sum {
-        let _ = fs::remove_file(&path);
-        return err("The backup could not be read back correctly from the destination drive");
-    }
     let biz: Option<i64> = conn.query_row("SELECT id FROM businesses LIMIT 1", [], |r| r.get(0)).ok();
     if let Some(b) = biz {
         conn.execute("INSERT INTO backup_history (business_id, backup_path, backup_type, file_size_bytes, sha256_checksum, schema_version, is_encrypted, status, created_by) VALUES (?1,?2,?3,?4,?5,?6,?7,'VERIFIED',?8)", params![b, path.to_string_lossy(), kind, data.len() as i64, sum, CURRENT_SCHEMA_VERSION, passphrase.is_some() as i64, user])?;
@@ -245,6 +267,11 @@ pub fn restore(conn: &mut Connection, dirs: &DataDirectories, archive: &Path, pa
             return Err(e);
         }
     };
+    let sealed = s.join("Database/sealed.db");
+    if let Err(e) = crypt::encrypt_file(dirs, &s.join("Database/tillvora.db"), &sealed) {
+        let _ = fs::remove_dir_all(&s);
+        return Err(e);
+    }
     let had_store = conn.query_row("SELECT COUNT(*) FROM businesses", [], |r| r.get::<_, i64>(0))? > 0;
     let safety = if had_store { Some(create(conn, dirs, None, "PRE_RESTORE_SAFETY", user, None)?) } else { None };
     let old = dirs.root.join(format!("restore-previous-{}", uuid::Uuid::new_v4().simple()));
@@ -261,7 +288,7 @@ pub fn restore(conn: &mut Connection, dirs: &DataDirectories, archive: &Path, pa
                 fs::rename(side(x), old.join(format!("tillvora.db{x}")))?;
             }
         }
-        fs::rename(s.join("Database/tillvora.db"), live)?;
+        fs::rename(&sealed, live)?;
         for d in ASSET_DIRS {
             let (cur, new) = (dirs.root.join(d), s.join(d));
             if cur.exists() {
@@ -269,7 +296,7 @@ pub fn restore(conn: &mut Connection, dirs: &DataDirectories, archive: &Path, pa
             }
             if new.exists() { fs::rename(&new, &cur)? } else { fs::create_dir_all(&cur)? }
         }
-        let mut c = open_configured_connection(live)?;
+        let mut c = crypt::open_live(dirs)?;
         run_migrations(&mut c)?;
         Ok(c)
     })();
@@ -301,7 +328,7 @@ pub fn restore(conn: &mut Connection, dirs: &DataDirectories, archive: &Path, pa
                     let _ = fs::rename(old.join(d), dirs.root.join(d));
                 }
             }
-            *conn = open_configured_connection(live)?;
+            *conn = crypt::open_live(dirs)?;
             err(format!("Restore stopped and your previous data was put back: {e}"))
         }
     };

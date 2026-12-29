@@ -7,4 +7,4 @@
 
 Found earlier in this work and already in version 1.2.0: pressing F9 twice quickly could show the same saved bill again (no second bill was made).
 
-The Windows program needed no change in this round.
+The Windows program changed only for encryption, version 1.3.0.

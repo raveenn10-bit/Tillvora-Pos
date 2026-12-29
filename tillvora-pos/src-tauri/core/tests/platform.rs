@@ -12,8 +12,11 @@ fn store(dir: &std::path::Path, demo: bool) -> Core {
         "admin_full_name": "Owner", "admin_username": "owner", "admin_password": "correct-horse", "admin_pin": "1357", "load_demo_data": demo})).unwrap();
     c
 }
+fn live(dir: &std::path::Path) -> Connection {
+    tillvora_core::db::crypt::open_live(&DataDirectories::at(dir).unwrap()).unwrap()
+}
 fn count(dir: &std::path::Path, t: &str) -> i64 {
-    Connection::open(dir.join("Database/tillvora.db")).unwrap().query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap()
+    live(dir).query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap()
 }
 fn sell(c: &Core, n: u32) {
     c.invoke("sale_finalize", json!({"client_request_id": format!("backup-sale-{n}"), "items": [{"item_kind": "PRODUCT", "product_id": 2, "unit_id": 1, "qty_micro": 1_000_000}], "payments": [{"method": "CASH", "amount_cents": 50_000}]})).unwrap();
@@ -38,7 +41,7 @@ fn upgrades_a_real_v1_database_after_taking_a_backup() {
             INSERT INTO sale_items (sale_id, line_no, product_id, unit_id, description, qty_micro, base_qty_micro, unit_cost_cents, unit_price_cents, line_total_cents) VALUES (1, 1, 2, 1, 'Plug', 1000000, 1000000, 38000, 50000, 50000), (1, 2, 2, 1, 'Plug', 1000000, 1000000, 38000, 50000, 50000);").unwrap();
     }
     drop(Core::open(d.clone()).unwrap());
-    let c = Connection::open(&d.database_path).unwrap();
+    let c = live(t.path());
     let one = |q: &str| c.query_row(q, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!((one("SELECT COUNT(*) FROM schema_migrations"), one("SELECT SUM(alloc_discount_cents) FROM sale_items"), one("SELECT SUM(cost_total_cents) FROM sale_items")), (3, 1001, 76_000));
     assert_eq!(one("SELECT COUNT(*) FROM backup_history WHERE backup_type = 'PRE_UPDATE'"), 1);
@@ -82,6 +85,126 @@ fn backup_restore_round_trip_with_assets_and_new_computer() {
     sell(&c2, 3);
     assert!(c2.invoke("setup_restore", json!({"path": path})).is_err(), "only before setup");
     assert!(!std::fs::read_dir(n.path()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("restore-")), "no leftovers");
+}
+
+/// The database as version 1.2 left it: an ordinary file, with sales in it.
+fn plain_store(dir: &std::path::Path, sales: u32) -> DataDirectories {
+    let d = DataDirectories::at(dir).unwrap();
+    let c = store(dir, true);
+    for n in 1..=sales { sell(&c, n); }
+    drop(c);
+    let b = tillvora_core::db::crypt::plain_bytes(&live(dir)).unwrap();
+    std::fs::remove_file(&d.database_path).unwrap();
+    for x in ["tillvora.db-wal", "tillvora.db-shm", "store.key"] { let _ = std::fs::remove_file(d.database_dir.join(x)); }
+    std::fs::remove_file(d.device_dir.join("store.key")).unwrap();
+    std::fs::write(&d.database_path, b).unwrap();
+    d
+}
+fn holds(dir: &std::path::Path, text: &[u8]) -> Vec<String> {
+    let mut out = vec![];
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        if e.path().is_dir() { out.extend(holds(&e.path(), text)); } else if std::fs::read(e.path()).unwrap().windows(text.len()).any(|w| w == text) { out.push(e.path().display().to_string()); }
+    }
+    out
+}
+
+#[test]
+fn the_store_is_encrypted_on_disk_and_locked_to_its_key() {
+    let t = tempfile::tempdir().unwrap();
+    let c = store(t.path(), true);
+    sell(&c, 1);
+    drop(c);
+    let f = t.path().join("Database/tillvora.db");
+    assert_ne!(&std::fs::read(&f).unwrap()[..15], b"SQLite format 3");
+    assert_eq!(holds(t.path(), b"SQLite format 3"), Vec::<String>::new());
+    assert_eq!(holds(&t.path().join("Database"), b"INV-000001"), Vec::<String>::new());
+    assert!(Connection::open(&f).unwrap().query_row("SELECT COUNT(*) FROM sales", [], |r| r.get::<_, i64>(0)).is_err());
+    // One lost key copy is repaired from the other; without both the store stays shut and untouched
+    let keys = [t.path().join("Device/store.key"), t.path().join("Database/store.key")];
+    std::fs::remove_file(&keys[0]).unwrap();
+    assert_eq!(count(t.path(), "sales"), 1);
+    assert!(keys[0].exists());
+    std::fs::write(&keys[1], "damaged").unwrap();
+    assert_eq!(count(t.path(), "sales"), 1);
+    let saved = std::fs::read(&keys[0]).unwrap();
+    for k in &keys { std::fs::remove_file(k).unwrap(); }
+    let before = std::fs::read(&f).unwrap();
+    let e = Core::open(DataDirectories::at(t.path()).unwrap()).err().unwrap().to_string();
+    assert!(e.contains("Restore"), "{e}");
+    assert_eq!(std::fs::read(&f).unwrap(), before);
+    assert!(!keys[0].exists(), "a new key must not be made for a store it cannot open");
+    std::fs::write(&keys[0], saved).unwrap();
+    assert_eq!(count(t.path(), "sales"), 1);
+}
+
+#[test]
+fn a_store_from_version_1_2_is_encrypted_after_a_backup_and_keeps_every_row() {
+    let t = tempfile::tempdir().unwrap();
+    let d = plain_store(t.path(), 3);
+    let tables = ["sales", "sale_items", "sale_payments", "stock_movements", "products", "users", "audit_logs", "customers"];
+    let plain = Connection::open(&d.database_path).unwrap();
+    let was: Vec<i64> = tables.iter().map(|x| plain.query_row(&format!("SELECT COUNT(*) FROM {x}"), [], |r| r.get(0)).unwrap()).collect();
+    drop(plain);
+    std::fs::create_dir_all(d.backups_dir.join("BeforeInstall")).unwrap();
+    std::fs::copy(&d.database_path, d.backups_dir.join("BeforeInstall/tillvora.db")).unwrap();
+    let c = Core::open(d.clone()).unwrap();
+    c.invoke("login", json!({"username": "owner", "secret": "correct-horse"})).unwrap();
+    assert_eq!(c.invoke("backup_protection", json!({})).unwrap()["database_encrypted"], true);
+    sell(&c, 9);
+    assert_eq!(count(t.path(), "sales"), was[0] + 1);
+    for (x, n) in tables.iter().zip(&was).skip(4).take(2) { assert_eq!(count(t.path(), x), *n, "{x}"); }
+    assert_eq!(holds(t.path(), b"SQLite format 3"), Vec::<String>::new(), "no plain copy is left");
+    assert!(live(t.path()).execute("DELETE FROM sales", []).is_err(), "the rules of the database came along");
+    let b: String = live(t.path()).query_row("SELECT backup_path FROM backup_history WHERE backup_type = 'PRE_UPDATE'", [], |r| r.get(0)).unwrap();
+    assert_eq!(c.invoke("backup_verify", json!({"path": b})).unwrap()["contents"]["sales"], was[0]);
+    drop(c);
+    let n = std::fs::read_dir(&d.backups_dir).unwrap().count();
+    drop(Core::open(d.clone()).unwrap());
+    assert_eq!(std::fs::read_dir(&d.backups_dir).unwrap().count(), n, "done once");
+}
+
+#[test]
+fn a_power_cut_during_encryption_loses_nothing() {
+    // After the old file was moved away and before the new one arrived
+    let t = tempfile::tempdir().unwrap();
+    let d = plain_store(t.path(), 2);
+    std::fs::rename(&d.database_path, d.database_dir.join("tillvora.db.plain")).unwrap();
+    std::fs::write(d.database_dir.join("tillvora.db.new"), "half a file").unwrap();
+    drop(Core::open(d.clone()).unwrap());
+    assert_eq!(count(t.path(), "sales"), 2);
+    assert_eq!(holds(t.path(), b"SQLite format 3"), Vec::<String>::new());
+    // After the new one arrived and before the old one was removed
+    std::fs::write(d.database_dir.join("tillvora.db.plain"), "SQLite format 3\0 old").unwrap();
+    drop(Core::open(d.clone()).unwrap());
+    assert!(!d.database_dir.join("tillvora.db.plain").exists());
+    assert_eq!(count(t.path(), "sales"), 2);
+}
+
+#[test]
+fn a_backup_password_covers_old_and_automatic_backups_and_opens_elsewhere() {
+    let t = tempfile::tempdir().unwrap();
+    let c = store(t.path(), true);
+    sell(&c, 1);
+    let old = c.invoke("backup_create", json!({})).unwrap()["backup_path"].as_str().unwrap().to_string();
+    assert_eq!(c.invoke("backup_password", json!({"passphrase": "a long secret", "admin_password": "wrong"})).unwrap_err().code(), "AUTH");
+    assert!(c.invoke("backup_password", json!({"passphrase": "short", "admin_password": "correct-horse"})).is_err());
+    assert_eq!(c.invoke("backup_password", json!({"passphrase": "a long secret", "admin_password": "correct-horse"})).unwrap()["protected"], 1);
+    let auto = c.scheduled_backup("AUTO_EXIT").unwrap().unwrap();
+    assert_eq!(auto["encrypted"], true);
+    assert!(holds(t.path(), b"a long secret").is_empty());
+    for p in [old.as_str(), auto["backup_path"].as_str().unwrap()] {
+        assert!(tillvora_core::db::backup::is_encrypted(std::path::Path::new(p)));
+        assert_eq!(c.invoke("backup_verify", json!({"path": p})).unwrap()["contents"]["sales"], 1, "this computer knows the password");
+    }
+    // Another computer: another key, the same password
+    let n = tempfile::tempdir().unwrap();
+    let e = Core::open(DataDirectories::at(n.path()).unwrap()).unwrap();
+    assert!(e.invoke("setup_restore", json!({"path": auto["backup_path"]})).is_err());
+    e.invoke("setup_restore", json!({"path": auto["backup_path"], "passphrase": "a long secret"})).unwrap();
+    drop(e);
+    assert_eq!(count(n.path(), "sales"), 1);
+    assert_eq!(holds(n.path(), b"SQLite format 3"), Vec::<String>::new());
+    assert_ne!(std::fs::read(t.path().join("Device/store.key")).unwrap(), std::fs::read(n.path().join("Device/store.key")).unwrap());
 }
 
 #[test]
@@ -151,7 +274,7 @@ fn scheduled_backup_runs_once_a_day_copies_to_usb_and_prunes_only_its_own() {
     for _ in 0..9 {
         c.scheduled_backup("AUTO_EXIT").unwrap().unwrap();
     }
-    Connection::open(t.path().join("Database/tillvora.db")).unwrap().execute("UPDATE backup_history SET created_at = '2020-01-01 00:00:00'", []).unwrap();
+    live(t.path()).execute("UPDATE backup_history SET created_at = '2020-01-01 00:00:00'", []).unwrap();
     c.scheduled_backup("AUTO_EXIT").unwrap();
     assert_eq!(std::fs::read_dir(t.path().join("Backups")).unwrap().count(), 8, "seven automatic plus the manual one");
     assert!(std::path::Path::new(manual.as_str().unwrap()).exists());
@@ -213,7 +336,7 @@ fn expired_evaluation_blocks_only_new_invoices() {
     let c = store(t.path(), true);
     sell(&c, 1);
     let old = (chrono::Utc::now() - chrono::Duration::days(15)).to_rfc3339();
-    Connection::open(t.path().join("Database/tillvora.db")).unwrap().execute("UPDATE application_settings SET value = ?1 WHERE key = 'installed_at'", [old]).unwrap();
+    live(t.path()).execute("UPDATE application_settings SET value = ?1 WHERE key = 'installed_at'", [old]).unwrap();
     assert_eq!(c.invoke("license_status", json!({})).unwrap()["state"], "EXPIRED");
     let e = c.invoke("sale_finalize", json!({"client_request_id": "after-expiry", "items": [{"item_kind": "PRODUCT", "product_id": 2, "unit_id": 1, "qty_micro": 1_000_000}], "payments": [{"method": "CASH", "amount_cents": 50_000}]})).unwrap_err();
     assert_eq!(e.code(), "LICENSE");

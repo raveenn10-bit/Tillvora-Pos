@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod crypt;
 
 use crate::error::{AppError, AppResult};
 use rusqlite::{Connection, OpenFlags};
@@ -93,14 +94,22 @@ impl DataDirectories {
     }
 }
 
+fn raw(path: &Path) -> AppResult<Connection> {
+    Ok(Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_FULL_MUTEX)?)
+}
+/// A plain database file: a backup being checked, or the store of version 1.2 and older.
 pub fn open_configured_connection(path: &Path) -> AppResult<Connection> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_FULL_MUTEX)?;
+    let conn = raw(path)?;
+    configure(&conn)?;
+    Ok(conn)
+}
+fn configure(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
         "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
          PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA trusted_schema = OFF;",
     )?;
     conn.set_prepared_statement_cache_capacity(128);
-    Ok(conn)
+    Ok(())
 }
 
 /// Checksums ignore CR so a Windows checkout and a Linux checkout agree.
