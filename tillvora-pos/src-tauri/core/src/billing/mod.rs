@@ -508,6 +508,13 @@ pub fn receipt(conn: &Connection, biz: i64, id: i64) -> AppResult<Value> {
     .into();
     s["payments"] = rows(conn, "SELECT payment_method, amount_cents, tendered_cents, reference_no FROM sale_payments WHERE sale_id = ?1 ORDER BY id", [id])?.into();
     s["returns"] = rows(conn, "SELECT return_number, refund_total_cents, refund_method, reason, created_at FROM sales_returns WHERE original_sale_id = ?1 ORDER BY id", [id])?.into();
+    // Points as they stood on this bill, so a reprint shows the same figures
+    let moves = rows(conn, "SELECT points_delta, balance_after FROM loyalty_transactions WHERE sale_id = ?1 AND (notes LIKE 'Earned on %' OR notes LIKE 'Redeemed on %') ORDER BY id", [id])?;
+    if let Some(last) = moves.last() {
+        let sum = |plus: bool| moves.iter().filter_map(|m| m["points_delta"].as_i64()).filter(|d| (*d > 0) == plus).sum::<i64>().abs();
+        let (earned, used, after) = (sum(true), sum(false), last["balance_after"].as_i64().unwrap_or(0));
+        s["loyalty"] = json!({ "before": after - earned + used, "earned": earned, "used": used, "after": after });
+    }
     s["local_date"] = local_date(conn, s["created_at"].as_str().unwrap_or_default()).into();
     // Cost is management information, not part of a customer document
     if let Some(items) = s["items"].as_array_mut() {

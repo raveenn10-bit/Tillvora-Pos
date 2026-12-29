@@ -305,6 +305,23 @@ test("reports agree with the bills made", async () => {
   await shot("10-dashboard");
 });
 
+test("wholesale: a free issue goes on the bill as free and takes stock", async () => {
+  await nav("Billing");
+  await page.getByRole("button", { name: "Wholesale" }).click();
+  await scan("4791234567898");
+  await page.getByRole("button", { name: "Add free issue" }).click();
+  await expect(page.getByTestId("line")).toHaveCount(2);
+  await expect(page.getByTestId("line").nth(1)).toContainText("Free");
+  await shot("12-free-issue");
+  await page.getByLabel("CASH amount").fill("5000");
+  await page.keyboard.press("F9");
+  await expect(page.getByTestId("change")).toBeVisible();
+  await dlg().getByLabel("Bill design").selectOption("wholesale");
+  await page.waitForTimeout(500);
+  await shot("13-free-bill");
+  await page.keyboard.press("Escape");
+});
+
 test("shift, label and print design screens", async () => {
   await nav("Shift & cash");
   await page.getByLabel("Opening cash").fill("1000");
@@ -333,9 +350,18 @@ test("shift, label and print design screens", async () => {
       writeFileSync(`${SHOTS}/bill-${paper}-${style}-${l === "English" ? "en" : l === "සිංහල" ? "si" : "both"}.png`, Buffer.from((await c.evaluate((e: HTMLCanvasElement) => e.toDataURL("image/png"))).split(",")[1], "base64"));
     }
   }
+  // The shop's own words and choices are drawn, saved and kept
+  const ink = () => page.locator("canvas").last().evaluate((e: HTMLCanvasElement) => e.toDataURL().length);
+  await page.getByLabel("Paper").selectOption("THERMAL_58MM"); await page.waitForTimeout(400); const plain = await ink();
+  await page.getByLabel("Line under the store name").fill("අසමසම මිලක්, සැමදා ඉතිරියක්"); await page.getByLabel("Heading on the bill").fill("TAX INVOICE"); await page.getByLabel("Item codes").uncheck(); await page.getByLabel("Signature lines").check(); await page.waitForTimeout(400);
+  expect(await ink()).not.toBe(plain); await shot("14-own-design");
+  await page.getByRole("button", { name: "Save this design" }).click(); await expect(page.getByText("Saved.").last()).toBeVisible();
+  await nav("Billing"); await nav("Print design"); await page.getByLabel("Paper").selectOption("THERMAL_58MM");
+  await expect(page.getByLabel("Heading on the bill")).toHaveValue("TAX INVOICE"); await expect(page.getByLabel("Item codes")).not.toBeChecked(); await expect(page.getByLabel("Signature lines")).toBeChecked();
+  await page.getByLabel("Paper").selectOption("A4"); await page.waitForTimeout(200);
   await page.locator("button[aria-pressed]:has(canvas)").nth(0).click();
   await page.getByRole("button", { name: "Save this design" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(page.getByText("Saved.").last()).toBeVisible();
   await page.getByLabel("Paper").selectOption("THERMAL_80MM");
   await page.locator("button[aria-pressed]:has(canvas)").nth(1).click();
   await page.getByRole("button", { name: "Save this design" }).click();

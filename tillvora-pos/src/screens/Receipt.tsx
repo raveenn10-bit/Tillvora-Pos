@@ -4,7 +4,7 @@ import { demo } from "@/lib/edition";
 import { call, whatsapp, type Row } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { Btn, Field, Input, Modal, Select, useAction } from "@/ui";
-import { activeTemplate, billText, invoice, LANGS, output, savePdf, styleNames, templateFor, type BillLang, type BillStyle } from "@/lib/print";
+import { activeTemplate, billText, invoice, LANGS, output, PRESET, savePdf, styleNames, templateFor, type BillLang, type BillStyle } from "@/lib/print";
 import { MessageCircle } from "lucide-react";
 import { money } from "@/lib/units";
 
@@ -40,7 +40,7 @@ export const ReceiptModal: React.FC<{ sale: Row; fresh?: boolean; onNew?: () => 
           {fresh && <div className="rounded bg-emerald-700 text-white p-3"><div className="text-xs">{t("Change")}</div><div data-testid="change" className="text-2xl font-bold tabular-nums">{money(doc.change_cents)}</div></div>}
           <div className="text-xs">{t("Total")}<div data-testid="receipt-total" className="text-lg font-semibold tabular-nums">{money(doc.net_total_cents)}</div></div>
           <Select aria-label="Paper" value={paper} onChange={(e) => setTpl(templateFor(cfg, e.target.value))}><option value="THERMAL_80MM">80 mm</option><option value="THERMAL_58MM">58 mm</option><option value="A5">A5</option><option value="A4">A4</option></Select>
-          <Select aria-label="Bill design" value={tpl.config.style} onChange={(e) => c({ style: e.target.value as BillStyle })}>{styleNames(paper).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select>
+          <Select aria-label="Bill design" value={tpl.config.style} onChange={(e) => { const style = e.target.value as BillStyle, own = templateFor(cfg, paper).config; c(own.style === style ? { ...own, lang: tpl.config.lang } : { ...PRESET[style], style }); }}>{styleNames(paper).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select>
           <Select aria-label="Bill language" value={tpl.config.lang} onChange={(e) => c({ lang: e.target.value as BillLang })}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
         </div>
         <div className="flex-1 bg-slate-100 dark:bg-slate-950 rounded p-4 overflow-auto"><Preview pages={pages} width={paper.startsWith("THERMAL") ? 360 : 600} /></div>

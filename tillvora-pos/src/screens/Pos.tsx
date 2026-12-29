@@ -73,7 +73,7 @@ export const Pos: React.FC = () => {
             const product = i.product_id ? await call("product_get", { id: i.product_id }) : undefined;
             const meta = i.metadata_json ? JSON.parse(i.metadata_json) : {};
             if (product && i.serial_id && i.serial_no) product.serials = [...product.serials.filter((s: Row) => s.id !== i.serial_id), { id: i.serial_id, serial_no: i.serial_no, status: "IN_STOCK" }];
-            cart.push({ uid: newId(), kind: i.product_id ? "PRODUCT" : "SERVICE", product, name: product?.name ?? i.description, unit_id: i.unit_id, qty: plainQty(i.qty_micro), disc: "", price: meta.price_override ? plain(i.unit_price_cents) : "", variant_id: i.variant_id ?? undefined, batch_id: undefined, serial_id: i.serial_id ?? undefined, serial_no: i.serial_no, service_id: i.service_id ?? undefined, service: i.service_id && meta.pages ? meta : undefined });
+            cart.push({ uid: newId(), kind: i.product_id ? "PRODUCT" : "SERVICE", product, name: product?.name ?? i.description, unit_id: i.unit_id, qty: plainQty(i.qty_micro), disc: i.discount_cents > 0 && i.line_total_cents === 0 ? "100%" : "", price: meta.price_override ? plain(i.unit_price_cents) : "", variant_id: i.variant_id ?? undefined, batch_id: undefined, serial_id: i.serial_id ?? undefined, serial_no: i.serial_no, service_id: i.service_id ?? undefined, service: i.service_id && meta.pages ? meta : undefined });
           }
           const customer = src.customer_id ? ((await call<Row[]>("customer_list", { query: src.customer_phone ?? src.customer_name ?? "" })).find((c) => c.id === src.customer_id) ?? null) : null;
           if (on) setBill({ ...blank(), cart, customer, mode: src.pricing_mode === "WHOLESALE" ? "WHOLESALE" : "RETAIL", discount: src.invoice_discount_cents ? plain(src.invoice_discount_cents) : "", quotation_id: src.quote_number ? src.id : undefined });
@@ -124,7 +124,7 @@ export const Pos: React.FC = () => {
     const n = o.qty ?? (entry.trim() || "1");
     if ((p.variants.length && !o.variant_id) || (p.track_serials && !o.serial_id)) { void call("product_get", { id: p.id }).then((full) => { setPick({ p: full, qty: n }); setModal("pick"); }).catch((e) => toast(e.message, true)); return; }
     setBill((b) => {
-      const same = b.cart.find((l) => l.product?.id === p.id && l.unit_id === p.base_unit_id && l.variant_id === o.variant_id && !l.serial_id && !o.serial_id && !l.price && !l.batch_id);
+      const same = b.cart.find((l) => l.product?.id === p.id && l.unit_id === p.base_unit_id && l.variant_id === o.variant_id && !l.serial_id && !o.serial_id && !l.price && !l.batch_id && l.disc !== "100%");
       const more = toMicro(n);
       if (same && more !== null) { const have = toMicro(same.qty) ?? 0; setSel(same.uid); return { ...b, cart: b.cart.map((l) => (l === same ? { ...l, qty: plainQty(have + more) } : l)) }; }
       const uid = newId(); setSel(uid);
@@ -235,7 +235,7 @@ export const Pos: React.FC = () => {
                       <td className="td">{l.service?.pages ? <div className="text-right tabular-nums">{pr ? qty(pr.qty_micro) : ""}</div> : <div className="flex items-center gap-1"><button type="button" tabIndex={-1} aria-label="Less" className="step" disabled={!!l.serial_id} onClick={() => step(l, -1)}><Minus className="w-4 h-4" /></button><Num qty aria-label="Quantity" className="!px-1 !py-1.5 !text-center font-semibold" disabled={!!l.serial_id} value={l.qty} onChange={(v) => setLine(l.uid, { qty: v })} onKeyDown={(e) => { if (e.key === "Enter") focusScan(); }} /><button type="button" tabIndex={-1} aria-label="More" className="step" disabled={!!l.serial_id} onClick={() => step(l, 1)}><Plus className="w-4 h-4" /></button></div>}</td>
                       <td className="td"><Num aria-label="Price" className="!px-1.5 !py-1.5" value={l.price} placeholder={pr ? money(pr.unit_price_cents) : ""} onChange={(v) => setLine(l.uid, { price: v })} /></td>
                       <td className="td"><Input aria-label="Discount" className="!px-1.5 !py-1.5 text-right" value={l.disc} placeholder="0 / %" onChange={(e) => setLine(l.uid, { disc: e.target.value })} /></td>
-                      <td className="td text-right font-semibold tabular-nums">{pr ? money(pr.line_total_cents) : "…"}</td>
+                      <td className="td text-right font-semibold tabular-nums">{l.disc === "100%" ? t("Free") : pr ? money(pr.line_total_cents) : "…"}{bill.mode === "WHOLESALE" && l.product && !l.serial_id && l.disc !== "100%" && <button type="button" className="block ml-auto text-tiny font-semibold text-blue-700 dark:text-blue-300 underline" onClick={(e) => { e.stopPropagation(); const n = { ...l, uid: newId(), qty: "1", disc: "100%" }; patch({ cart: [...bill.cart.slice(0, i + 1), n, ...bill.cart.slice(i + 1)] }); setSel(n.uid); }}>{t("Add free issue")}</button>}</td>
                       <td className="td"><button type="button" aria-label="Remove" className="text-slate-500 hover:text-rose-700" onClick={() => patch({ cart: bill.cart.filter((x) => x.uid !== l.uid) })}><X className="w-4 h-4" /></button></td>
                     </tr>);
                 })}

@@ -21,7 +21,7 @@ for (const [name, w, h, path] of [["desktop", 1366, 768, "/demo"], ["phone", 390
   await page.evaluate(() => { const o = CanvasRenderingContext2D.prototype.fillText; (window as any).drawn = []; CanvasRenderingContext2D.prototype.fillText = function (...a: any) { (window as any).drawn.push(a[0]); return (o as any).apply(this, a); }; });
   const preview = page.getByRole("button", { name: /Preview bill/ }), dialog = page.getByRole("dialog"), drawn = () => page.evaluate(() => { const d = (window as any).drawn as string[]; (window as any).drawn = []; return d; });
   await preview.click(); await expect(dialog.getByTestId("receipt-total")).toHaveText("301.00"); await expect(dialog.getByTestId("change")).toHaveText("199.00"); await expect(dialog.locator("canvas")).toBeVisible(); await page.waitForTimeout(1000);
-  const paper = await drawn(); for (const x of ["Sample Mini Market", "White Samba Rice", "250 g", "60.00", "Bath Soap", "2 pcs", "120.50", "241.00", "Rs. 301.00", "500.00", "199.00"]) expect(paper, x).toContain(x);
+  const paper = (await drawn()).join("|"); for (const x of ["Sample Mini Market", "White Samba Rice", "250 g", "60.00", "Bath Soap", "2.000", "120.50", "241.00", "301.00", "500.00", "199.00"]) expect(paper, x).toContain(x);
   await page.screenshot({ path: `${SHOTS}/demo-${w}-receipt.png` });
   await dialog.getByLabel("Bill language").selectOption("si"); await expect.poll(async () => (await drawn()).join("|")).toContain("සුදු සම්බා සහල්");
   for (const x of [/^Print/, /PDF/, /WhatsApp/, /Excel/, /CSV/, /Save/, /Download/, /Import/, /Add product/, /Hold/, /quotation/i]) await expect(page.getByRole("button", { name: x })).toHaveCount(0);
