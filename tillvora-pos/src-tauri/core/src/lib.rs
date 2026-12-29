@@ -52,7 +52,7 @@ fn access(cmd: &str) -> Option<Access> {
     use Access::*;
     Some(match cmd {
         "boot" | "setup" | "login" | "logout" | "lock" | "recover" | "setup_restore" | "setup_verify" | "printers" => Public,
-        "config" | "session" | "approve" | "draft_save" | "draft_load" | "license_status" | "print_raster" | "save_file" => Session,
+        "config" | "session" | "approve" | "draft_save" | "draft_load" | "license_status" | "custom_sample" | "print_raster" | "save_file" => Session,
         "scan" | "product_list" | "service_list" => Any(&["pos.bill", "inventory.view", "inventory.manage"]),
         "sale_quote" | "sale_finalize" | "hold" | "held_list" | "recall" => Any(&["pos.bill"]),
         "sale_search" | "sale_get" | "sale_printed" => Any(&["sales.view", "pos.bill"]),
@@ -70,11 +70,19 @@ fn access(cmd: &str) -> Option<Access> {
         "quote_save" | "quote_get" | "document_list" | "delivery_create" | "delivery_get" | "document_status" => Any(&["quotes.manage"]),
         "repair_list" | "repair_save" | "warranty_check" => Any(&["repairs.manage"]),
         "report_summary" | "report_table" | "report_export" | "dashboard" => Any(&["reports.financial"]),
-        "config_save" | "template_save" | "logo_save" | "license_request" | "license_install" | "license_activate" => Any(&["settings.manage"]),
+        "config_save" | "template_save" | "logo_save" | "license_request" | "license_install" | "license_activate" | "license_refresh" => Any(&["settings.manage"]),
         "backup_create" | "backup_list" | "backup_password" | "backup_protection" | "backup_verify" | "backup_restore" => Any(&["backup.manage"]),
         "user_list" | "user_save" => Any(&["users.manage"]),
         _ => return None,
     })
+}
+
+/// Commands of functions made for one customer, and the name the licence must carry. See docs/CUSTOM_FUNCTIONS.md.
+fn custom_function(cmd: &str) -> Option<&'static str> {
+    match cmd {
+        "custom_sample" => Some("x_sample"),
+        _ => None,
+    }
 }
 
 fn s(a: &Value, k: &str) -> String {
@@ -144,6 +152,11 @@ impl Core {
         if let Access::Any(p) = need {
             if !p.iter().any(|x| me.can(x)) {
                 return Err(AppError::Forbidden("Your role does not allow this".into()));
+            }
+        }
+        if let Some(f) = custom_function(cmd) {
+            if !license::custom(&g.conn, &self.dirs).iter().any(|x| x == f) {
+                return Err(AppError::License("This function is not part of your licence".into()));
             }
         }
         if cmd != "session" {
@@ -395,6 +408,8 @@ fn run(c: &mut Ctx, cmd: &str, a: Value) -> AppResult<Value> {
         }
         // Licence
         "license_status" => license::status(c.conn, c.dirs),
+        "license_refresh" => { license::refresh(c.conn, c.dirs, &s(&a, "label"))?; license::status(c.conn, c.dirs) }
+        "custom_sample" => Ok(json!({ "ok": true })),
         "license_request" => Ok(serde_json::to_value(license::Device::load(c.dirs)?.request(&s(&a, "label"))?)?),
         "license_install" => {
             license::install(c.dirs, &s(&a, "body"))?;

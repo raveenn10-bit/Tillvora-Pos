@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
-  "build": 5,
-  "notes": "The store database is now encrypted on the disk. An existing store is converted by itself, after a backup.\nA password for all automatic backups.\nEverything else works as before.",
+  "version": "1.4.0",
+  "build": 6,
+  "notes": "The store database is encrypted on the disk. An existing store is converted by itself, after a backup.\nA password for all automatic backups.\nFunctions made for one customer can be switched on by licence, with Check for licence changes in Settings.",
   "requirements": "64-bit Windows 10 or 11, 4 GB memory, 1 GB free space"
 }

@@ -269,11 +269,25 @@ pub fn install(d: &DataDirectories, body: &str) -> AppResult<Value> {
     Ok(v)
 }
 
+/// Custom functions this licence names. None without a valid licence.
+pub fn custom(conn: &Connection, d: &DataDirectories) -> Vec<String> {
+    status(conn, d).ok().and_then(|s| s["license"]["features"].as_array().map(|f| f.iter().filter_map(|x| x.as_str()).filter(|x| x.starts_with("x_")).map(String::from).collect())).unwrap_or_default()
+}
+
+/// Asks for the licence of this activated computer again, to pick up changes made by the publisher.
+pub fn refresh(conn: &Connection, d: &DataDirectories, label: &str) -> AppResult<Value> {
+    let s = status(conn, d)?;
+    let id = s["license"]["license_id"].as_str().ok_or_else(|| AppError::License("Activate this computer first.".into()))?;
+    send(d, "refresh", json!({ "license_id": id }), label)
+}
 pub fn activate_online(d: &DataDirectories, token: &str, label: &str) -> AppResult<Value> {
+    send(d, "complete", json!({ "token": token.trim() }), label)
+}
+fn send(d: &DataDirectories, what: &str, mut body: Value, label: &str) -> AppResult<Value> {
     let url = activation_url().ok_or_else(|| AppError::License("Online activation is not configured in this build. Use the activation file instead.".into()))?;
-    let req = Device::load(d)?.request(label)?;
+    body["request"] = serde_json::to_value(Device::load(d)?.request(label)?)?;
     let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(20)).redirects(0).build();
-    let r = agent.post(&format!("{url}/api/activation/complete")).send_json(json!({ "token": token.trim(), "request": req }));
+    let r = agent.post(&format!("{url}/api/activation/{what}")).send_json(body);
     let body = match r {
         Ok(r) => r.into_string()?,
         Err(ureq::Error::Status(_, r)) => {

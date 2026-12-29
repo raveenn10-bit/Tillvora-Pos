@@ -197,7 +197,7 @@ pub fn config(ctx: &Ctx) -> AppResult<Value> {
     }
     let feats: Vec<Value> = rows(c, "SELECT feature_key FROM feature_settings WHERE business_id = ?1 AND is_enabled = 1", [biz])?.into_iter().map(|r| r["feature_key"].clone()).collect();
     Ok(json!({
-        "business": b, "features": feats, "settings": settings, "today": today(c),
+        "business": b, "features": feats, "custom": crate::license::custom(c, ctx.dirs), "settings": settings, "today": today(c),
         "profiles": rows(c, "SELECT code, display_name, display_name_si, description, default_units_json, default_template_type, service_billing_enabled FROM business_profiles ORDER BY id", [])?,
         "units": rows(c, "SELECT id, code, name, symbol, dimension, decimal_places, allow_fraction FROM units ORDER BY id", [])?,
         "printers": rows(c, "SELECT role, printer_name, paper_size, copies, auto_print FROM printer_settings WHERE business_id = ?1", [biz])?,

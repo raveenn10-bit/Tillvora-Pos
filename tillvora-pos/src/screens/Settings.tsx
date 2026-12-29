@@ -1,7 +1,8 @@
 import React, { useState } from "react";
+import CUSTOM from "../../../shared/custom-features.json";
 import { useApp } from "@/store";
 import { call, inTauri, pickFolder, pickSave, readFile, type Row } from "@/lib/ipc";
-import { t } from "@/i18n";
+import { lang, t } from "@/i18n";
 import { Btn, Check, Field, Input, Modal, Note, Page, Select, Table, Tabs, useAction, useLoad } from "@/ui";
 import { DEFAULTS, FEATURES, TYPES } from "@/profiles";
 import { when } from "@/lib/print";
@@ -72,12 +73,12 @@ const Users: React.FC = () => {
 const Licence: React.FC = () => {
   const { data: d, error, setData } = useLoad("license_status");
   const [tok, setTok] = useState("");
-  const { toast, config } = useApp();
+  const { toast, config, setConfig } = useApp();
   const act = useAction();
-  const L = d?.license;
+  const L = d?.license, made = CUSTOM.filter((x) => L?.features?.includes(x.id)).map((x) => (lang === "si" ? x.name_si : x.name));
   return <div className="panel p-4 space-y-4 max-w-2xl">{error && <Note kind="bad">{error}</Note>}{d && <>
     {d.state === "ACTIVE" && <><Note kind="ok">This computer is activated. It keeps working without internet.{L.environment !== "live" && " This is a test licence."}</Note>
-      <dl className="text-xs grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">{[["Package", L.edition], ["Licence", L.license_id], ["Activated on", new Date(L.issued_at * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "long", year: "numeric" })], ["Computer", config!.business.store_name], ["Updates", L.updates_until ? `until ${new Date(L.updates_until * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo" })}. This version keeps working after that.` : "see your package"]].map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold">{k}</dt><dd className="select-all">{v}</dd></div>)}</dl></>}
+      <dl className="text-xs grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">{[["Package", L.edition], ["Licence", L.license_id], ["Activated on", new Date(L.issued_at * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "long", year: "numeric" })], ["Computer", config!.business.store_name], ["Updates", L.updates_until ? `until ${new Date(L.updates_until * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo" })}. This version keeps working after that.` : "see your package"], ...(made.length ? [["Made for you", made.join(", ")]] : [])].map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold">{k}</dt><dd className="select-all">{v}</dd></div>)}</dl>{d.online_available && <Btn busy={act.busy} onClick={() => act.run(async () => { setData(await call("license_refresh", { label: config!.business.store_name })); setConfig(await call("config")); }, "Your licence is up to date.")}>{t("Check for licence changes")}</Btn>}</>}
     {d.state === "EVALUATION" && <Note>Evaluation: {d.days_left} days left. Activate this computer to keep creating invoices after that.</Note>}
     {d.state === "EXPIRED" && <Note kind="bad">The evaluation period has ended. New invoices are stopped until this computer is activated. Your data, reports and backups stay available.</Note>}
     {d.state === "NOT_CONFIGURED" && <Note kind="warn">This build has no licence key, so licensing is switched off. A build for sale must include the publisher's public key.</Note>}

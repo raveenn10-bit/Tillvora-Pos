@@ -43,11 +43,18 @@ export async function activate(e: Env, licenseId: string, input: unknown, actor:
   const a = await e.DB.prepare("SELECT * FROM activations WHERE license_id = ? AND device_binding = ? AND state = 'active'").bind(licenseId, r.binding).first<Row>();
   if (!a) throw new Fail(409, "DEVICE_LIMIT", l.max_devices > 1 ? `This licence is already in use on ${l.max_devices} computers. Ask for a computer change in your account.` : "This licence is already in use on another computer. Ask for a computer change in your account.");
   if (ins.meta.changes) await audit(e, actor, "activated", licenseId, { data: { activation: a.id } }).run();
-  const f = await e.DB.prepare("SELECT feature FROM edition_features WHERE edition_id = ? ORDER BY feature").bind(l.edition_id).all<{ feature: string }>();
+  const f = await e.DB.prepare("SELECT feature FROM edition_features WHERE edition_id = ?1 UNION SELECT feature FROM license_features WHERE license_id = ?2 ORDER BY feature").bind(l.edition_id, l.id).all<{ feature: string }>();
   const env = await signLicense({ type: "license", schema_version: 1, product_id: "tillvora-pos", license_id: l.id, activation_id: a.id, edition: l.edition_id, features: f.results.map((x) => x.feature), max_major_version: l.max_major_version, updates_until: l.updates_until ?? null, issued_at: a.issued_at, device_binding: r.binding, environment: l.environment }, k.seed, k.keyId);
   // A wrong key pair in the configuration must fail here, not on the customer's computer
   if (!(await openLicense(env, k.keyId, k.pub))) throw new Fail(500, "NOT_READY", "Activation is not available right now.");
   return env;
+}
+
+/** A computer that is already activated asks for its licence again, for example after a custom function was added. Its own signature is the proof, so no code is needed and no new place is used. */
+export async function refresh(e: Env, licenseId: string, request: unknown) {
+  const r = await openRequest(request);
+  if (!r || !(await e.DB.prepare("SELECT 1 FROM activations WHERE license_id = ? AND device_binding = ? AND state = 'active'").bind(licenseId, r.binding).first())) throw new Fail(404, "NOT_ACTIVE", "This computer is not active on that licence. Use an activation code from your account.");
+  return activate(e, licenseId, request, "refresh");
 }
 
 export async function redeem(e: Env, code: string, request: unknown) {

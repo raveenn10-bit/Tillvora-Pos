@@ -11,7 +11,7 @@ import { admin, type App, customer, enrollAdmin, logout, requestLink, verifyAdmi
 import { audit, channel, creds, type Env, Fail, isLocal, limit, log, type Mode, mode, money, network, now, PROVIDER, rid, setting, sha, store, token } from "./env";
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
-import { activate, makeCode, redeem } from "./licensing";
+import { activate, makeCode, redeem, refresh } from "./licensing";
 import { applyEvent, catalog, createOrder, quote, reconcile, startAttempt } from "./orders";
 type Row = Record<string, any>;
 const app = new Hono<App>();
@@ -69,7 +69,7 @@ app.post("/api/webhooks/payments-lk/live", webhook("live"));
 
 /** Every other write must come from this site's own pages, except the desktop program's activation call. */
 app.use("/api/*", async (c, next) => {
-  if (!["GET", "HEAD"].includes(c.req.method) && !["/api/webhooks/payments-lk", "/api/webhooks/payments-lk/live", "/api/activation/complete"].includes(c.req.path) && !c.req.path.startsWith("/api/ci/")) {
+  if (!["GET", "HEAD"].includes(c.req.method) && !["/api/webhooks/payments-lk", "/api/webhooks/payments-lk/live", "/api/activation/complete", "/api/activation/refresh"].includes(c.req.path) && !c.req.path.startsWith("/api/ci/")) {
     if (c.req.header("Origin") !== c.env.APP_URL) throw new Fail(403, "ORIGIN", "This request did not come from the TILLVORA website.");
     if (!c.req.path.includes("/artifacts/") && !(c.req.header("Content-Type") ?? "").startsWith("application/json")) throw new Fail(415, "TYPE", "JSON only.");
   }
@@ -149,6 +149,7 @@ async function ownLicense(c: Parameters<typeof customer>[0], id: string, order?:
 app.post("/api/licenses/:id/activation-code", async (c) => { const l = await ownLicense(c, c.req.param("id")); await limit(c.env, `code:${l.license_id}`, 6, 3600); if (l.state !== "active" || l.license_state !== "active") throw new Fail(403, "DISABLED", "New activations are switched off for this licence."); return c.json(await makeCode(c.env, l.license_id)); });
 app.post("/api/activation/request", async (c) => { const b = await input(c, z.object({ license_id: z.string().max(60), request: z.unknown() })), l = await ownLicense(c, b.license_id); await limit(c.env, `act:${l.license_id}`, 10, 3600); c.header("Content-Disposition", 'attachment; filename="license.tillvora"'); return c.json(await activate(c.env, l.license_id, b.request, "portal")); });
 app.post("/api/activation/complete", async (c) => { await limit(c.env, `redeem:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().max(60), request: z.unknown() })); return c.json(await redeem(c.env, b.token, b.request)); });
+app.post("/api/activation/refresh", async (c) => { await limit(c.env, `refresh:${c.get("ip")}`, 20, 900); const b = await input(c, z.object({ license_id: z.string().max(60), request: z.unknown() })); return c.json(await refresh(c.env, b.license_id, b.request)); });
 app.post("/api/licenses/:id/transfer-request", async (c) => {
   const u = await customer(c), b = await input(c, z.object({ activation_id: z.string().max(60), reason: z.string().trim().min(5).max(500), confirm: z.literal(true) }));
   await limit(c.env, `transfer:${u.id}`, 3, 86400);

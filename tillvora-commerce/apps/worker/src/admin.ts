@@ -3,6 +3,7 @@ import { z } from "zod";
 import { admin, type App, stepUp } from "./auth";
 import { store, audit, creds, setting, type Env, Fail, log, now, rid } from "./env";
 import { FILES } from "./ci";
+import CUSTOM from "../../../../shared/custom-features.json";
 import { reconcile, saleBlockers } from "./orders";
 import { sendMail } from "./jobs";
 type Row = Record<string, any>;
@@ -56,7 +57,7 @@ adminApi.post("/refunds/:id/decide", async (c) => {
   await audit(c.env, a.id, b.approve ? "refund_approved" : "refund_declined", c.req.param("id"), { reason: b.reason }).run(); return c.json({ ok: true });
 });
 adminApi.get("/customers", async (c) => { await admin(c, "customers.view"); const q = `%${(c.req.query("q") ?? "").replace(/[%_]/g, "")}%`; return c.json(await list(c.env, "SELECT u.id, u.name, m.email, m.verified_at IS NOT NULL verified, u.created_at, u.deletion_requested_at, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = u.id AND o.payment_state = 'paid') orders FROM customers u JOIN customer_emails m ON m.customer_id = u.id WHERE u.name LIKE ?1 OR m.email LIKE ?1 ORDER BY u.created_at DESC LIMIT 100", q)); });
-adminApi.get("/licenses", async (c) => { await admin(c, "licenses.view"); return c.json({ licenses: await list(c.env, "SELECT l.id, l.environment, l.state, l.max_devices, n.edition_id, n.order_id, o.email, (SELECT COUNT(*) FROM activations a WHERE a.license_id = l.id AND a.state = 'active') used FROM licenses l JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY l.created_at DESC LIMIT 200"), transfers: await list(c.env, "SELECT t.*, a.license_id, a.device_label, o.email FROM transfer_requests t JOIN activations a ON a.id = t.activation_id JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY t.state = 'requested' DESC, t.created_at DESC LIMIT 100"), history: await list(c.env, "SELECT a.id, a.license_id, a.device_label, a.app_version, a.issued_at, a.state, a.released_at, l.environment, o.email FROM activations a JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY a.issued_at DESC LIMIT 200"), keys: await list(c.env, "SELECT key_id, environment, state, created_at FROM signing_key_metadata") }); });
+adminApi.get("/licenses", async (c) => { await admin(c, "licenses.view"); return c.json({ licenses: await list(c.env, "SELECT l.id, l.environment, l.state, l.max_devices, n.edition_id, n.order_id, o.email, (SELECT COUNT(*) FROM activations a WHERE a.license_id = l.id AND a.state = 'active') used, (SELECT GROUP_CONCAT(f.feature) FROM license_features f WHERE f.license_id = l.id) custom FROM licenses l JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY l.created_at DESC LIMIT 200"), custom_functions: CUSTOM, transfers: await list(c.env, "SELECT t.*, a.license_id, a.device_label, o.email FROM transfer_requests t JOIN activations a ON a.id = t.activation_id JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY t.state = 'requested' DESC, t.created_at DESC LIMIT 100"), history: await list(c.env, "SELECT a.id, a.license_id, a.device_label, a.app_version, a.issued_at, a.state, a.released_at, l.environment, o.email FROM activations a JOIN licenses l ON l.id = a.license_id JOIN entitlements n ON n.id = l.entitlement_id JOIN orders o ON o.id = n.order_id ORDER BY a.issued_at DESC LIMIT 200"), keys: await list(c.env, "SELECT key_id, environment, state, created_at FROM signing_key_metadata") }); });
 adminApi.post("/transfers/:id/decide", async (c) => {
   const a = await admin(c, "licenses.act"), b = await body(c, z.object({ approve: z.boolean(), reason, totp: z.string() })), id = c.req.param("id"), t = now();
   await stepUp(c, a, b.totp);
@@ -69,6 +70,15 @@ adminApi.post("/transfers/:id/decide", async (c) => {
     audit(c.env, a.id, b.approve ? "transfer_approved" : "transfer_declined", id, { reason: b.reason }),
   ]);
   return c.json({ ok: true });
+});
+/** Which custom functions this one licence has. The customer's computer gets them at its next licence check. */
+adminApi.post("/licenses/:id/functions", async (c) => {
+  const a = await admin(c, "licenses.act"), b = await body(c, z.object({ functions: z.array(z.string()).max(50), totp: z.string() })), id = c.req.param("id"), t = now();
+  if (b.functions.some((f) => !CUSTOM.some((x) => x.id === f))) throw new Fail(400, "FUNCTION", "That function does not exist in the program.");
+  await stepUp(c, a, b.totp);
+  if (!(await c.env.DB.prepare("SELECT 1 FROM licenses WHERE id = ?").bind(id).first())) throw new Fail(404, "NOT_FOUND", "Licence not found.");
+  await c.env.DB.batch([c.env.DB.prepare("DELETE FROM license_features WHERE license_id = ?").bind(id), ...[...new Set(b.functions)].map((f) => c.env.DB.prepare("INSERT INTO license_features VALUES (?,?,?,?)").bind(id, f, a.id, t)), audit(c.env, a.id, "custom_functions_changed", id, { data: { functions: b.functions } })]);
+  return c.json({ ok: true, note: "Saved. The customer now installs the latest version, opens Settings, Licence and presses Check for licence changes." });
 });
 adminApi.post("/licenses/:id/disable", async (c) => { const a = await admin(c, "licenses.act"), b = await body(c, z.object({ reason, totp: z.string() })); await stepUp(c, a, b.totp); await c.env.DB.batch([c.env.DB.prepare("UPDATE licenses SET state = 'activation_disabled' WHERE id = ?").bind(c.req.param("id")), audit(c.env, a.id, "license_disabled", c.req.param("id"), { reason: b.reason })]); return c.json({ ok: true, note: "New activations are stopped. A computer that is already activated keeps working offline." }); });
 

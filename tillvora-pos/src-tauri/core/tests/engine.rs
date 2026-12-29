@@ -166,6 +166,16 @@ fn every_protected_command_refuses_without_a_session() {
 }
 
 #[test]
+fn a_custom_function_needs_a_licence_that_names_it() {
+    let t = T::new();
+    assert_eq!(t.err("custom_sample", json!({})).0, "LICENSE");
+    assert_eq!(t.ok("config", json!({}))["custom"], json!([]));
+    // Nothing the shop can type or save switches it on
+    t.ok("config_save", json!({ "features": ["x_sample"] }));
+    assert_eq!(t.err("custom_sample", json!({})).0, "LICENSE");
+}
+
+#[test]
 fn cashier_cannot_reach_management_commands() {
     let t = T::new();
     t.cashier();

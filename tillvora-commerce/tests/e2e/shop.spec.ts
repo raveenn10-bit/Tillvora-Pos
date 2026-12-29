@@ -122,7 +122,12 @@ test("admin signs in with two factors, approves the change, and the offline file
   for (const [n, k] of [["පැකේජ සහ මිල", "prices"], ["ප්‍රතිපත්ති", "policies"], ["මෘදුකාංග සංස්කරණ", "releases"], ["සැකසුම්", "settings"]]) { await page.locator(".bar button").last().click(); await page.locator(".adm > nav button", { hasText: n }).click(); await page.waitForTimeout(400); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); await page.screenshot({ path: `${SHOTS}/admin-m-${k}.png`, fullPage: true }); }
   await page.locator(".bar button").last().click(); await page.getByRole("button", { name: "English" }).click(); await page.setViewportSize({ width: 1280, height: 800 });
   for (const t of ["Orders", "Customers", "Packages and prices", "Policies", "Releases", "Questions", "Email", "Activity", "Settings"]) { await page.getByRole("navigation").getByRole("button", { name: t }).click(); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); }
-  await page.getByRole("navigation").getByRole("button", { name: "Licences" }).click(); await page.getByRole("button", { name: "Approve" }).first().click(); fresh();
+  await page.getByRole("navigation").getByRole("button", { name: "Licences" }).click();
+  // A function made for this one customer: refused, switched on by the owner, then the real engine picks it up without a new code
+  await expect(pos("custom_sample")).rejects.toThrow("not part of your licence");
+  await page.getByRole("button", { name: "Change", exact: true }).first().click(); fresh(); await page.getByRole("checkbox", { name: /Sample function/ }).check(); await page.getByLabel("Current authenticator code").fill(totp()); await page.screenshot({ path: `${SHOTS}/admin-functions.png` }); await page.getByRole("button", { name: "Confirm" }).click(); await expect(page.getByText(/^Saved\. The customer/)).toBeVisible();
+  expect((await pos("license_refresh", { label: "Kamala Stores" })).license.features).toContain("x_sample"); expect(await pos("custom_sample")).toEqual({ ok: true }); expect((await pos("config")).custom).toEqual(["x_sample"]);
+  await page.getByRole("button", { name: "Approve" }).first().click(); fresh();
   await page.getByLabel("Note to the customer").fill("Disk failure"); await page.getByLabel("Current authenticator code").fill(totp()); await page.getByRole("button", { name: "Confirm" }).click(); await expect(page.getByText("Done.")).toBeVisible();
 
   // The owner changes a price and starts a promotion; the website follows without a new build

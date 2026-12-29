@@ -9,7 +9,7 @@ interface State {
   revising: Row | null; quoteToBill: Row | null;
   loadBoot: () => Promise<void>; loadConfig: () => Promise<void>; setConfig: (c: Row) => void; signOut: () => void;
   go: (s: Screen) => void; set: (p: Partial<State>) => void; toast: (text: string, bad?: boolean) => void;
-  can: (p: string) => boolean; has: (f: string) => boolean;
+  can: (p: string) => boolean; has: (f: string) => boolean; /** A function made for this customer; see docs/CUSTOM_FUNCTIONS.md */ custom: (f: string) => boolean;
 }
 let n = 0;
 export const SIZES = [0.9, 1, 1.12, 1.25];
@@ -40,5 +40,6 @@ export const useApp = create<State>((set, get) => ({
     setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), bad ? 7000 : 3500);
   },
   can: (p) => !!get().config?.session.permissions.includes(p),
+  custom: (f) => !!get().config?.custom?.includes(f),
   has: (f) => !!get().config?.features.includes(f),
 }));

@@ -20,7 +20,7 @@ let gw: Map<string, Any>, keys: Map<string, string>, mails: Any[], gwMode: "ok" 
 beforeEach(async () => {
   const t = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf%' AND name NOT LIKE 'sqlite%'").all<{ name: string }>();
   if (!t.results.length) await applyD1Migrations(env.DB, env.MIGRATIONS);
-  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
+  else await env.DB.batch(["DROP TRIGGER IF EXISTS audit_no_delete", ...["download_events", "download_grants", "activation_codes", "activation_requests", "transfer_requests", "activations", "license_features", "licenses", "entitlements", "receipts", "promotions", "fulfillment_jobs", "email_outbox", "refunds", "payment_transactions", "payment_events", "payment_attempts", "coupon_redemptions", "policy_acceptances", "order_items", "orders", "coupons", "release_entitlements", "release_artifacts", "releases", "support_tickets", "sessions", "email_verification_tokens", "customer_emails", "customers", "role_assignments", "admin_users", "rate_limits", "audit_logs"].map((x) => `DELETE FROM ${x}`), "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END"].map((s) => env.DB.prepare(s)));
   env.PAYMENTS_MODE = "test";
   await env.DB.batch(["UPDATE prices SET owner_approved_at = NULL", "UPDATE application_settings SET value = '0' WHERE key = 'allow_unsigned_installer'", "DELETE FROM edition_features WHERE edition_id = 'lite'", "DELETE FROM prices WHERE edition_id = 'lite'", "DELETE FROM editions WHERE id = 'lite'"].map((x) => env.DB.prepare(x)));
   await env.DB.prepare("INSERT INTO application_settings VALUES ('sales_enabled','1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
@@ -450,6 +450,20 @@ describe("one shop cannot reach another", () => {
   it("a request that names its own customer, price, state or role is refused", async () => {
     for (const x of [{ customer_id: "x" }, { total_cents: 1 }, { payment_state: "paid" }, { environment: "live" }, { role: "owner" }]) expect((await new Browser().req("POST", "/api/checkout", { ...order(), ...x })).status, JSON.stringify(x)).toBe(400);
     expect(await one("orders")).toBe(0);
+  });
+});
+
+describe("custom functions", () => {
+  it("reach one licence only, by the computer's own signature, and go again", async () => {
+    const [a, oa] = await paid(), b = new Browser(), ob = await buy(b, { email: "kamal@other.lk" }); await hook(paidEvent(ob));
+    const lic = async (w: Browser, o: string) => (await w.json("GET", `/api/orders/${o}/status`)).body.licenses[0].license_id as string, la = await lic(a, oa), lb = await lic(b, ob), da = await device(), dbb = await device("Other");
+    await a.req("POST", "/api/activation/request", { license_id: la, request: await da.make() }); await b.req("POST", "/api/activation/request", { license_id: lb, request: await dbb.make() });
+    const again = async (id: string, d: Any) => new Browser().json("POST", "/api/activation/refresh", { license_id: id, request: await d.make() }), has = async (id: string, d: Any) => (await openLicense((await again(id, d)).body, env.LICENSE_KEY_ID, env.LICENSE_PUBLIC_KEY) as Any).features.includes("x_sample");
+    const { a: adm, code } = await adminLogin("owner"), set = async (functions: string[], totp?: string) => (await adm.req("POST", `/api/admin/licenses/${la}/functions`, { functions, totp: totp ?? (await code()) })).status;
+    expect(await has(la, da)).toBe(false); expect(await set(["x_sample"], "000000")).toBe(403); expect(await set(["x_made_up"])).toBe(400); expect(await set(["x_sample"])).toBe(200);
+    expect([await has(la, da), await has(lb, dbb)]).toEqual([true, false]);
+    expect((await again(la, dbb)).status).toBe(404); expect((await again(la, await device("Stranger"))).status).toBe(404); expect(await one("activations")).toBe(2);
+    expect(await set([])).toBe(200); expect(await has(la, da)).toBe(false);
   });
 });
 
