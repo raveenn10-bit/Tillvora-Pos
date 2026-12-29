@@ -1,15 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tillvora",
-  // Chamodhasini2003@gmail.com account. Payments are in sandbox mode.
+  // Chamodhasini2003@gmail.com account. Payments are LIVE since 29 Dec 2026, on the owner's instruction.
   "account_id": "81b702d79604c84dfdde0af9e4d7ce6f",
   "main": "apps/worker/src/index.ts",
   "compatibility_date": "2026-08-01",
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/__fixture/*", "/pricing", "/si/pricing", "/llms.txt"], "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" },
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
-  // Payments.lk sandbox. Checkout stays closed until sales are switched on in admin. Never set "live" without the owner's yes. Local work overrides these in .dev.vars.
-  "vars": { "APP_URL": "https://pos.harshapex.com.lk", "PAYMENTS_MODE": "test", "LICENSE_KEY_ID": "sandbox-2026-a", "LICENSE_PUBLIC_KEY": "nF_O57vHJo3J-XBXg0wUGHDX_Kt6FgtYYcuQMRFxW98", "LICENSE_LIVE_KEY_ID": "live-2026-a", "LICENSE_LIVE_PUBLIC_KEY": "0yLh_FVIkghOnv1S2lMrKMkVLXENe9R0zzwxe-hIgAA", "EMAIL_FROM": "TILLVORA POS <pos@harshapex.com.lk>" },
+  // Payments.lk live: real money. To stop selling at once, switch sales off in admin, Settings. For the sandbox set "test". Local work overrides these in .dev.vars.
+  "vars": { "APP_URL": "https://pos.harshapex.com.lk", "PAYMENTS_MODE": "live", "LICENSE_KEY_ID": "sandbox-2026-a", "LICENSE_PUBLIC_KEY": "nF_O57vHJo3J-XBXg0wUGHDX_Kt6FgtYYcuQMRFxW98", "LICENSE_LIVE_KEY_ID": "live-2026-a", "LICENSE_LIVE_PUBLIC_KEY": "0yLh_FVIkghOnv1S2lMrKMkVLXENe9R0zzwxe-hIgAA", "EMAIL_FROM": "TILLVORA POS <pos@harshapex.com.lk>" },
   "d1_databases": [{ "binding": "DB", "database_name": "tillvora-commerce", "database_id": "fdb585c6-6823-4e20-a990-804f5e9b4400", "migrations_dir": "database/migrations" }],
   "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "tillvora-releases" }],
   "workers_dev": true
