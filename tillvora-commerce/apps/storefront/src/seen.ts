@@ -13,7 +13,8 @@ const say = (what: What, lang: string, source = "") => { try { void fetch("/api/
 let first = true;
 export function track(path: string, lang: string) {
   const n = navigator as Navigator & { globalPrivacyControl?: boolean };
-  if (n.webdriver || n.globalPrivacyControl || n.doNotTrack === "1") return;
+  // Search engines draw the page too. They are not visitors, and robots.txt keeps them off /api/
+  if (/bot|crawl|spider|lighthouse|headless|Google-InspectionTool/i.test(n.userAgent) || n.webdriver || n.globalPrivacyControl || n.doNotTrack === "1") return;
   if (first) { first = false; const s = from(); if (s) say("visit", lang, s); if (path === "/pricing") say("pricing", lang); if (path === "/checkout") say("checkout", lang); }
   const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.("a"); if (!a) return; if (/^\/(si\/)?demo$/.test(a.pathname) && a.host === location.host) say("demo", lang); else if (a.host === "wa.me") say("whatsapp", lang); };
   addEventListener("click", click); return () => removeEventListener("click", click);

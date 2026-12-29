@@ -220,7 +220,7 @@ for (const [slug, kind] of Object.entries(POLICY)) for (const si of [false, true
 });
 /** One more in today's total. Holds nothing about the visitor; the address is used only to stop one person counting many times. */
 app.post("/api/seen", async (c) => {
-  if (/bot|crawl|spider|lighthouse|headless/i.test(c.req.header("User-Agent") ?? "")) return c.body(null, 204);
+  if (/bot|crawl|spider|lighthouse|headless|Google-InspectionTool/i.test(c.req.header("User-Agent") ?? "")) return c.body(null, 204);
   const b = await input(c, z.object({ what: z.enum(["visit", "pricing", "demo", "whatsapp", "checkout"]), lang: z.enum(["en", "si"]), source: z.enum(["", "direct", "other", "google", "bing", "duckduckgo", "chatgpt", "perplexity", "gemini", "copilot", "claude", "facebook", "instagram", "tiktok", "youtube", "whatsapp"]) }));
   await limit(c.env, `seen:${c.get("ip")}`, 40, 3600);
   await c.env.DB.prepare("INSERT INTO visit_counts VALUES (?,?,?,?,1) ON CONFLICT DO UPDATE SET n = n + 1").bind(new Date(Date.now() + 198e5).toISOString().slice(0, 10), b.what, b.source, b.lang).run();
