@@ -1,0 +1,35 @@
+@import "../../../tillvora-pos/src/styles/globals.css";
+/* Only the demo: the program itself always has a wide window */
+.shell { height: 100dvh; display: flex; flex-direction: column; }
+.label { flex: none; margin: 0; padding: 5px 12px; text-align: center; font-size: 13px; line-height: 1.35; font-weight: 600; background: #ffe9a8; color: #3b2f00; }
+.toasts { position: fixed; left: 50%; bottom: 84px; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 92vw; display: grid; gap: 8px; pointer-events: none; }
+.hint { position: fixed; left: 50%; bottom: 74px; z-index: 30; transform: translateX(-50%); width: max-content; max-width: 90vw; margin: 0; padding: 10px 16px; border-radius: 10px; background: #0f1e36; color: #fff; font-size: 14px; box-shadow: 0 12px 30px -8px #000a; pointer-events: none; }
+[role="dialog"] canvas { max-width: 100%; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  main[data-screen] { animation: in .28s cubic-bezier(.2, .7, .2, 1); } .hint { animation: in .5s .6s both; }
+  [data-testid="line"] { animation: line .32s cubic-bezier(.2, .7, .2, 1); } .tile { transition: transform .15s, border-color .15s, background-color .15s; } .tile:active { transform: scale(.96); }
+  [role="dialog"] { animation: pop .22s cubic-bezier(.2, .7, .2, 1); } [role="dialog"] canvas { animation: feed .9s steps(24); }
+}
+@keyframes in { from { opacity: 0; } } @keyframes line { from { opacity: 0; background: #bfdbfe; } } @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.98); } } @keyframes feed { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@media (max-width: 900px) {
+  html { font-size: 16px; } .wide, .pos-f9, .pos-keys { display: none; }
+  .btn, .nav { min-height: 44px; } .input { font-size: 16px; min-height: 44px; }
+  .frame { flex-direction: column-reverse; }
+  .side { width: 100%; display: flex; gap: 4px; padding: 5px 6px calc(5px + env(safe-area-inset-bottom)); } .side > * { margin: 0 !important; } .side .nav { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; font-size: 12px; text-align: center; }
+  [data-screen="pos"] > div { position: relative; }
+  .pos-body { display: block; overflow-y: auto; padding-bottom: 118px; }
+  .pos-goods { display: block; } .pos-goods > form { position: sticky; top: 0; z-index: 25; } .pos-goods > form > label, .pos-goods > form > .btn { display: none; }
+  .pos-goods > div { height: auto !important; overflow: visible; } .pos-goods [data-testid="tiles"] > div:last-child { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 296px; }
+  .pos-goods table, .pos-goods tbody { display: block; } .pos-goods thead { display: none; } .pos-goods tr { display: block; } .pos-goods tr > td[colspan] { display: block; padding: 18px; }
+  .pos-goods tr[data-testid="line"] { display: grid; grid-template-columns: 1fr 1fr 1fr 40px; gap: 6px 8px; padding: 10px 12px; } .pos-goods tr[data-testid="line"] td { padding: 0; align-self: center; }
+  [data-testid="line"] td:nth-child(1) { display: none; } [data-testid="line"] td:nth-child(2) { grid-column: 1 / 3; } [data-testid="line"] td:nth-child(7) { grid-area: 1 / 3; } [data-testid="line"] td:nth-child(8) { grid-area: 1 / 4; } [data-testid="line"] td:nth-child(8) button { width: 40px; height: 44px; display: grid; place-items: center; }
+  [data-testid="line"] td:nth-child(3) { grid-area: 2 / 1; } [data-testid="line"] td:nth-child(4) { grid-area: 2 / 2 / 3 / 5; } .step { width: 44px; height: 44px; } [data-testid="line"] td:nth-child(5) { grid-area: 3 / 1 / 4 / 3; } [data-testid="line"] td:nth-child(6) { grid-area: 3 / 3 / 4 / 5; }
+  [data-testid="line"] td:is(:nth-child(5), :nth-child(6)) { display: flex; align-items: center; gap: 6px; color: #64748b; } [data-testid="line"] td:nth-child(5)::before { content: "Rs."; } [data-testid="line"] td:nth-child(6)::before { content: "\2212"; }
+  [role="tablist"] { flex-wrap: nowrap; overflow-x: auto; } [role="tab"] { white-space: nowrap; min-height: 44px; }
+  .pos-side { width: 100%; border-left: 0; border-top: 1px solid #cbd5e1; }
+  .pos-side > div:first-child { overflow: visible; }
+  .pos-pay { position: absolute; inset: auto 0 0; z-index: 26; background: #f8fafc; box-shadow: 0 -8px 24px -12px #0006; } .dark .pos-pay { background: #0f172a; }
+  .hint { bottom: 200px; }
+  .fixed.inset-0 { padding: 8px; }
+  [data-screen="inventory"] > div > .panel :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: none; }
+}

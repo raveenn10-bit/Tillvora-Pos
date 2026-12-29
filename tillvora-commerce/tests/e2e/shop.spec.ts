@@ -12,7 +12,7 @@ const d1 = (sql: string) => { const f = join(tmpdir(), `q-${tag}.sql`); writeFil
 const mailTo = async (to: string) => { for (let i = 0; i < 10; i++) { const r = d1(`SELECT data_json FROM email_outbox WHERE to_email = '${to}' AND template = 'magic_link' ORDER BY created_at DESC LIMIT 1`); if (r[0]) return JSON.parse(r[0].data_json).url as string; await new Promise((x) => setTimeout(x, 500)); } throw new Error("no mail"); };
 const totp = () => { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", bits = [...TOTP].map((c) => A.indexOf(c).toString(2).padStart(5, "0")).join(""), m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000))); const h = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };
 const problems: string[] = [];
-const watch = (p: Page) => { p.on("pageerror", (e) => problems.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/status of 4\d\d/.test(m.text())) problems.push(m.text()); }); };
+const watch = (p: Page) => { p.on("pageerror", (e) => { if (!/^Transition was (aborted|skipped)/.test(e.message)) problems.push(e.message); }); /* the browser gives up a page fade when the next page is asked for at once */ p.on("console", (m) => { if (m.type() === "error" && !/status of 4\d\d/.test(m.text())) problems.push(m.text()); }); };
 let dir: string, bridge: ChildProcess | null = null;
 const pos = async (cmd: string, a: object = {}) => { const r = (await (await fetch(`http://127.0.0.1:1431/ipc/${cmd}`, { method: "POST", body: JSON.stringify(a) })).json()) as any; if (r.err) throw new Error(JSON.stringify(r.err)); return r.ok; };
 
@@ -56,7 +56,7 @@ test("the custom POS page shows the demo sign-in and writes the answers into Wha
 });
 
 test("the demonstration counter adds up", async ({ page }) => {
-  await page.goto("/demo");
+  await page.goto("/");
   await page.getByLabel("More White Samba rice").click(); await page.getByRole("button", { name: "Add Soap" }).click();
   await expect(page.locator(".till .receipt .big")).toContainText("240.50");
   await page.getByLabel("Discount").selectOption("10"); await expect(page.getByTestId("demo-total")).toHaveText("216.45");

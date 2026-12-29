@@ -1,0 +1,2 @@
+# The demo on the website
+`/demo` and `/si/demo` run the program's own Billing, Products & stock and Reports screens and its receipt drawing, compiled from `tillvora-pos/src` by `tillvora-commerce/apps/demo/build.mjs`. Two files are swapped: `lib/ipc.ts` (the engine) for one that answers from memory with a made-up shop, and `lib/edition.ts`, which turns Save and print into Preview bill. Nothing is stored or sent. `tests/e2e/demo.spec.ts` compares its sums with the real engine, so a change to `core/src/billing/pricing.rs` must also be made in `apps/demo/pricing.ts`.

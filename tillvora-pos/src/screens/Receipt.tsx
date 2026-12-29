@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "@/store";
+import { demo } from "@/lib/edition";
 import { call, whatsapp, type Row } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { Btn, Field, Input, Modal, Select, useAction } from "@/ui";
@@ -14,7 +15,7 @@ export const Preview: React.FC<{ pages: HTMLCanvasElement[] | null; width?: numb
 };
 
 /** Shown after a sale and from the invoice list. Prints the saved record. */
-export const ReceiptModal: React.FC<{ sale: Row; fresh?: boolean; onClose: () => void }> = ({ sale, fresh, onClose }) => {
+export const ReceiptModal: React.FC<{ sale: Row; fresh?: boolean; onNew?: () => void; onClose: () => void }> = ({ sale, fresh, onNew, onClose }) => {
   const cfg = useApp((s) => s.config)!;
   const toast = useApp((s) => s.toast);
   const act = useAction();
@@ -33,7 +34,7 @@ export const ReceiptModal: React.FC<{ sale: Row; fresh?: boolean; onClose: () =>
   });
   useEffect(() => { if (fresh && !auto.current && (cfg.printers as Row[]).some((p) => p.role === "RECEIPT" && p.auto_print)) { auto.current = true; void print(); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   return (
-    <Modal wide title={`${doc.invoice_number}`} onClose={onClose} footer={<><Btn onClick={() => setWa(doc.customer_phone ?? "")}><MessageCircle className="w-4 h-4 text-emerald-600" />WhatsApp</Btn><Btn busy={act.busy} onClick={() => act.run(async () => { const p = await savePdf(await invoice(doc, cfg, tpl, copy), paper, doc.invoice_number); if (p) toast(`Saved to ${p}`); })}>{t("Save PDF")}</Btn><Btn kind="primary" busy={act.busy} data-autofocus onClick={print}>{t(copy ? "Reprint" : "Print")}</Btn></>}>
+    <Modal wide title={demo ? t("Preview bill") : `${doc.invoice_number}`} onClose={onClose} footer={demo ? <><Btn onClick={onNew}>{t("Start new bill")}</Btn><Btn kind="primary" data-autofocus onClick={onClose}>{t("Back to bill")}</Btn></> : <><Btn onClick={() => setWa(doc.customer_phone ?? "")}><MessageCircle className="w-4 h-4 text-emerald-600" />WhatsApp</Btn><Btn busy={act.busy} onClick={() => act.run(async () => { const p = await savePdf(await invoice(doc, cfg, tpl, copy), paper, doc.invoice_number); if (p) toast(`Saved to ${p}`); })}>{t("Save PDF")}</Btn><Btn kind="primary" busy={act.busy} data-autofocus onClick={print}>{t(copy ? "Reprint" : "Print")}</Btn></>}>
       <div className="flex flex-col md:flex-row gap-5">
         <div className="md:w-60 space-y-3 shrink-0">
           {fresh && <div className="rounded bg-emerald-700 text-white p-3"><div className="text-xs">{t("Change")}</div><div data-testid="change" className="text-2xl font-bold tabular-nums">{money(doc.change_cents)}</div></div>}

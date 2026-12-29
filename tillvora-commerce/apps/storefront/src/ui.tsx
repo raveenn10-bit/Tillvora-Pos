@@ -26,10 +26,12 @@ export const useMotion = (ref: React.RefObject<HTMLElement | null>, key = "") =>
       if (gone || !ref.current) return;
       gsap.registerPlugin(ScrollTrigger);
       const x = gsap.context(() => {
-        const below = gsap.utils.toArray<HTMLElement>("[data-r]").filter((e) => e.getBoundingClientRect().top > innerHeight);
-        gsap.set(below, { opacity: 0, y: 26 });
-        ScrollTrigger.batch(below, { start: "top 90%", once: true, onEnter: (b) => gsap.to(b, { opacity: 1, y: 0, duration: 0.6, stagger: 0.07, ease: "power2.out", clearProps: "transform,opacity" }) });
+        const below = gsap.utils.toArray<HTMLElement>("[data-r], .sec h2, .sec .head2 p, .win, .plans > *, .versus, .three.how li, details, .help aside, .printer").filter((e) => e.getBoundingClientRect().top > innerHeight);
+        gsap.set(below, { opacity: 0, y: 34 });
+        ScrollTrigger.batch(below, { start: "top 90%", once: true, onEnter: (b) => gsap.to(b, { opacity: 1, y: 0, duration: 0.75, stagger: 0.08, ease: "power3.out", clearProps: "transform,opacity" }) });
         if (document.querySelector(".hx-art") && innerWidth > 1100) gsap.to(".hx-art .hx-pic", { yPercent: 6, ease: "none", scrollTrigger: { trigger: ".hx", start: "top top", end: "bottom top", scrub: 0.4 } });
+        // Cards lean a little towards the pointer
+        if (matchMedia("(hover: hover) and (pointer: fine)").matches) gsap.utils.toArray<HTMLElement>(".shops a").forEach((e) => { const rx = gsap.quickTo(e, "rotationX", { duration: 0.4 }), ry = gsap.quickTo(e, "rotationY", { duration: 0.4 }); gsap.set(e, { transformPerspective: 900 }); e.onpointermove = (p) => { const b = e.getBoundingClientRect(); rx(((p.clientY - b.top) / b.height - 0.5) * -7); ry(((p.clientX - b.left) / b.width - 0.5) * 7); }; e.onpointerleave = () => { rx(0); ry(0); }; });
         gsap.utils.toArray<HTMLElement>("[data-print]").forEach((e) => ScrollTrigger.create({ trigger: e, start: "top 65%", once: true, onEnter: () => e.dispatchEvent(new Event("feed")) }));
       }, ref);
       off = () => x.revert();

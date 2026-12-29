@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HelpCircle, Layers, PauseCircle, LayoutGrid, Minus, Percent, PlayCircle, Plus, Printer, ReceiptText, Search, Trash2, UserCheck, X } from "lucide-react";
 import { useApp } from "@/store";
+import { demo } from "@/lib/edition";
 import { call, type Row } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { money, plain, plainQty, qty, toCents, toMicro } from "@/lib/units";
@@ -52,7 +53,7 @@ export const Pos: React.FC = () => {
   const [done, setDone] = useState<Row | null>(null);
   const [reason, setReason] = useState("");
   const [old, setOld] = useState<Row | null>(null);
-  const [grid, setGrid] = useState(() => { try { return localStorage.getItem("tillvora-tiles") !== "off"; } catch { return true; } });
+  const [grid, setGrid] = useState(() => { if (demo) return true; try { return localStorage.getItem("tillvora-tiles") !== "off"; } catch { return true; } });
   const [sold, setSold] = useState(0);
   const scan = useRef<HTMLInputElement>(null), cash = useRef<HTMLInputElement>(null), dref = useRef<HTMLInputElement>(null);
   const act = useAction();
@@ -118,7 +119,7 @@ export const Pos: React.FC = () => {
   const nonCash = bill.pays.reduce((a, p, i) => a + (p.method === "CASH" ? 0 : amounts[i] ?? 0), 0);
   const change = Math.max(0, Math.min(given - net, given - nonCash)), due = Math.max(0, net - given);
 
-  const focusScan = () => setTimeout(() => scan.current?.focus(), 0);
+  const focusScan = () => { if (!demo || matchMedia("(pointer: fine)").matches) setTimeout(() => scan.current?.focus(), 0); }; // On a phone the keyboard would cover the goods
   const add = (p: Row, o: { qty?: string; serial_id?: number; serial_no?: string; variant_id?: number } = {}) => {
     const n = o.qty ?? (entry.trim() || "1");
     if ((p.variants.length && !o.variant_id) || (p.track_serials && !o.serial_id)) { void call("product_get", { id: p.id }).then((full) => { setPick({ p: full, qty: n }); setModal("pick"); }).catch((e) => toast(e.message, true)); return; }
@@ -176,6 +177,7 @@ export const Pos: React.FC = () => {
     if (revising && !reason.trim()) return setModal("reason");
     void act.run(async () => {
       const sale = { ...req, payments: bill.pays.map((p, i) => ({ method: p.method, amount_cents: amounts[i], reference_no: p.ref || null })).filter((p) => p.amount_cents) };
+      if (demo) { setDone(await call("sale_preview", sale)); return; } // The website's demo shows the receipt of the open bill and saves nothing
       const r = await withApproval((approvals) => (revising ? call("sale_revise", { id: revising.id, reason, sale: { ...sale, approvals } }) : call("sale_finalize", { ...sale, approvals })));
       if (!r) return null;
       finished.current = bill.id;
@@ -183,7 +185,7 @@ export const Pos: React.FC = () => {
       reset();
     });
   };
-  const showTiles = (v: boolean) => { setGrid(v); try { localStorage.setItem("tillvora-tiles", v ? "on" : "off"); } catch { /* kept for this session only */ } focusScan(); };
+  const showTiles = (v: boolean) => { setGrid(v); if (!demo) try { localStorage.setItem("tillvora-tiles", v ? "on" : "off"); } catch { /* kept for this session only */ } focusScan(); };
   const lastBill = () => act.run(async () => { const [r] = await call<Row[]>("sale_search", { query: "" }); if (!r) throw new Error(t("No bills yet.")); setOld(await call("sale_get", { id: r.id })); });
   const step = (l: Line, by: number) => { const v = (toMicro(l.qty) ?? 0) + by * 1_000_000; if (v > 0) setLine(l.uid, { qty: plainQty(v) }); };
   const hold = () => { if (!bill.cart.length) return; void act.run(async () => { await call("hold", { label: bill.customer?.full_name ?? `${bill.cart[0].name} +${bill.cart.length - 1}`, payload: bill }); reset(); }, t("Bill held.")); };
@@ -195,8 +197,9 @@ export const Pos: React.FC = () => {
       F1: () => setModal("help"), F2: () => { scan.current?.focus(); scan.current?.select(); }, F3: () => bill.cart.length && setModal("clear"), F4: hold, F5: () => setModal("held"), F6: () => setModal("customer"),
       F7: () => dref.current?.focus(), F8: () => (cash.current ?? scan.current)?.focus(), F9: finalize, F10: () => (bill.cart.length ? hold() : reset()),
     };
+    if (demo) for (const k of ["F1", "F4", "F5", "F10"]) delete f[k]; // These belong to the browser there
     const typing = ["INPUT", "SELECT", "TEXTAREA"].includes((e.target as HTMLElement).tagName);
-    if (f[e.key]) { e.preventDefault(); f[e.key](); } else if (e.key === "Delete" && sel && (!typing || (e.target === scan.current && !q))) { e.preventDefault(); patch({ cart: bill.cart.filter((l) => l.uid !== sel) }); setSel(null); } else if (e.ctrlKey && e.key.toLowerCase() === "r") { e.preventDefault(); app.go("sales"); }
+    if (f[e.key]) { e.preventDefault(); f[e.key](); } else if (e.key === "Delete" && sel && (!typing || (e.target === scan.current && !q))) { e.preventDefault(); patch({ cart: bill.cart.filter((l) => l.uid !== sel) }); setSel(null); } else if (!demo && e.ctrlKey && e.key.toLowerCase() === "r") { e.preventDefault(); app.go("sales"); }
   };
   useEffect(() => { const h = (e: KeyboardEvent) => keys.current(e); window.addEventListener("keydown", h); focusScan(); return () => window.removeEventListener("keydown", h); }, []);
   const restricted = bill.cart.some((l) => l.product?.is_restricted_sale);
@@ -205,8 +208,8 @@ export const Pos: React.FC = () => {
   return (
     <div className="h-full flex flex-col">
       {revising && <div className="bg-amber-400 text-slate-950 px-3 py-1.5 text-xs flex justify-between items-center"><span>Correcting <b>{revising.invoice_number}</b>. Saving cancels it and creates a new linked invoice.</span><Btn className="!py-1" onClick={reset}>{t("Cancel")}</Btn></div>}
-      <div className="flex-1 flex min-h-0">
-        <section className="flex-1 min-w-0 flex flex-col">
+      <div className="pos-body flex-1 flex min-h-0">
+        <section className="pos-goods flex-1 min-w-0 flex flex-col">
           <form onSubmit={submitScan} className="relative p-2 flex gap-2 border-b border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
             <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" /><Input ref={scan} aria-label="Scan" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (!hits?.length) return; if (e.key === "ArrowDown") { e.preventDefault(); setHi((hi + 1) % hits.length); } if (e.key === "ArrowUp") { e.preventDefault(); setHi((hi - 1 + hits.length) % hits.length); } if (e.key === "Escape") setHits(null); }} placeholder={t("Scan barcode or type a name, then Enter (F2)")} className="!pl-10 !py-2.5 !text-base !border-blue-600 !border-2" autoComplete="off" /></div>
             <label className="flex items-center gap-1.5 text-xs">{t("Qty")}<Num qty aria-label="Entry quantity" className="!w-20 !py-2.5 !text-base" value={entry} onChange={setEntry} placeholder="1" /></label>
@@ -244,7 +247,7 @@ export const Pos: React.FC = () => {
           {restricted && <div className="p-2 grid grid-cols-2 gap-2 bg-amber-50 dark:bg-amber-950"><Input aria-label="Prescription or patient reference" placeholder="Prescription or patient reference (required)" value={bill.rx.patient_ref} onChange={(e) => patch({ rx: { ...bill.rx, patient_ref: e.target.value } })} /><Input placeholder="Prescriber" value={bill.rx.prescriber_name} onChange={(e) => patch({ rx: { ...bill.rx, prescriber_name: e.target.value } })} /></div>}
         </section>
 
-        <aside className="w-[23rem] shrink-0 border-l border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-col">
+        <aside className="pos-side w-[23rem] shrink-0 border-l border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-col">
           <div className="flex-1 min-h-0 overflow-y-auto p-3 pb-2 flex flex-col gap-2.5">
           <button type="button" onClick={() => setModal("customer")} className="panel px-3 py-2 text-left text-xs flex justify-between items-center"><span><b>{bill.customer?.full_name ?? t("Walk-in customer")}</b>{bill.customer && <span className="block text-slate-500">{t("Balance")} {money(bill.customer.current_balance_cents)}{has("loyalty") && `, ${bill.customer.loyalty_points} ${t("Points")}`}</span>}</span><UserCheck className="w-4 h-4 text-blue-700 dark:text-blue-300" /></button>
           {has("wholesale_pricing") && <div className="grid grid-cols-2 gap-1">{(["RETAIL", "WHOLESALE"] as const).map((m) => <Btn key={m} aria-pressed={bill.mode === m} kind={bill.mode === m ? "primary" : "plain"} className="!py-1.5" onClick={() => patch({ mode: m })}>{t(m === "RETAIL" ? "Retail" : "Wholesale")}</Btn>)}</div>}
@@ -267,16 +270,16 @@ export const Pos: React.FC = () => {
             </div>))}
           {bill.pays.some((p) => ["CARD_RECORDED", "QR_RECORDED"].includes(p.method)) && <p className="text-tiny text-slate-600 dark:text-slate-400">Take the payment on your card machine or bank app first. This only records it.</p>}
           </div>
-          <div className="shrink-0 border-t border-slate-200 dark:border-slate-700 p-3 pt-2 space-y-2">
+          <div className="pos-pay shrink-0 border-t border-slate-200 dark:border-slate-700 p-3 pt-2 space-y-2">
           <div className="flex justify-between text-lg font-bold tabular-nums">{due > 0 ? <><span>{t("Still to pay")}</span><span className="text-rose-700 dark:text-rose-400">{money(due)}</span></> : <><span>{t("Change")}</span><span className="text-emerald-700 dark:text-emerald-400">{money(change)}</span></>}</div>
-          <Btn kind="primary" busy={act.busy} disabled={!current} className="w-full !py-3.5 !text-base" onClick={finalize}><Printer className="w-5 h-5" />{t("Save & print")} (F9)</Btn>
+          <Btn kind="primary" busy={act.busy} disabled={!current} className="w-full !py-3.5 !text-base" onClick={finalize}>{demo ? <ReceiptText className="w-5 h-5" /> : <Printer className="w-5 h-5" />}{t(demo ? "Preview bill" : "Save & print")} <span className="pos-f9">(F9)</span></Btn>
           </div>
         </aside>
       </div>
-      <div className="shrink-0 bg-navy-950 p-1.5 grid grid-cols-8 gap-1.5">
-        {([[HelpCircle, "Help", "F1", () => setModal("help"), false], [Trash2, "Clear", "F3", () => setModal("clear"), !bill.cart.length], [PauseCircle, "Hold", "F4", hold, !bill.cart.length], [PlayCircle, "Held bills", "F5", () => setModal("held"), false], [UserCheck, "Customer", "F6", () => setModal("customer"), false], [Percent, "Discount", "F7", () => dref.current?.focus(), false]] as const).map(([I, l, k, f, d]) => <button key={k} type="button" className="fkey" disabled={d} onClick={f}><I className="w-4 h-4" />{t(l)} <span className="text-slate-400">{k}</span></button>)}
-        <button type="button" className="fkey" onClick={lastBill}><ReceiptText className="w-4 h-4" />{t("Last bill")}</button>
-        <button type="button" className="fkey" disabled={!current || !can("quotes.manage") || !has("quotations")} onClick={() => act.run(async () => { const r = await withApproval((approvals) => call("quote_save", { sale: { ...(req as Row), approvals } })); if (!r) return null; reset(); app.go("documents"); return r; }, "Quotation saved.")}>{t("Save as quotation")}</button>
+      <div className={`pos-keys shrink-0 bg-navy-950 p-1.5 grid gap-1.5 ${demo ? "grid-cols-3" : "grid-cols-8"}`}>
+        {([[HelpCircle, "Help", "F1", () => setModal("help"), false], [Trash2, "Clear", "F3", () => setModal("clear"), !bill.cart.length], [PauseCircle, "Hold", "F4", hold, !bill.cart.length], [PlayCircle, "Held bills", "F5", () => setModal("held"), false], [UserCheck, "Customer", "F6", () => setModal("customer"), false], [Percent, "Discount", "F7", () => dref.current?.focus(), false]] as const).filter(([, l]) => !demo || ["Clear", "Customer", "Discount"].includes(l)).map(([I, l, k, f, d]) => <button key={k} type="button" className="fkey" disabled={d} onClick={f}><I className="w-4 h-4" />{t(l)} <span className="text-slate-400">{k}</span></button>)}
+        {!demo && <button type="button" className="fkey" onClick={lastBill}><ReceiptText className="w-4 h-4" />{t("Last bill")}</button>}
+        {!demo && <button type="button" className="fkey" disabled={!current || !can("quotes.manage") || !has("quotations")} onClick={() => act.run(async () => { const r = await withApproval((approvals) => call("quote_save", { sale: { ...(req as Row), approvals } })); if (!r) return null; reset(); app.go("documents"); return r; }, "Quotation saved.")}>{t("Save as quotation")}</button>}
       </div>
 
       {modal === "customer" && <Modal title={t("Customer")} onClose={() => setModal(null)}><CustomerPick value={bill.customer} onPick={(customer) => { patch({ customer, mode: customer?.customer_type === "WHOLESALE" && has("wholesale_pricing") ? "WHOLESALE" : bill.mode }); setModal(null); focusScan(); }} /></Modal>}
@@ -287,7 +290,7 @@ export const Pos: React.FC = () => {
       {modal === "reason" && <Modal title={t("Reason")} onClose={() => setModal(null)} footer={<Btn kind="primary" disabled={!reason.trim()} onClick={() => { setModal(null); setTimeout(finalize, 0); }}>{t("Save")}</Btn>}><Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field></Modal>}
       {modal === "help" && <Modal title={t("Help")} onClose={() => setModal(null)}><table className="w-full text-xs"><tbody>{[["F2", "Scan box"], ["F3", "Clear bill"], ["F4", "Hold bill"], ["F5", "Held bills"], ["F6", "Choose customer"], ["F7", "Bill discount"], ["F8", "Cash received"], ["F9", "Save and print"], ["F10", "New bill (holds the current one)"], ["Del", "Remove the selected line"], ["Ctrl+R", "Find a saved invoice"], ["10%", "Type a percent sign in a discount box for a percentage"]].map(([k, v]) => <tr key={k}><td className="py-1 pr-4 font-semibold">{k}</td><td>{v}</td></tr>)}</tbody></table></Modal>}
       {old && <ReceiptModal sale={old} onClose={() => { setOld(null); focusScan(); }} />}
-      {done && <ReceiptModal fresh sale={done} onClose={() => { setDone(null); focusScan(); }} />}
+      {done && <ReceiptModal fresh sale={done} onNew={() => { setDone(null); reset(); }} onClose={() => { setDone(null); focusScan(); }} />}
     </div>
   );
 };

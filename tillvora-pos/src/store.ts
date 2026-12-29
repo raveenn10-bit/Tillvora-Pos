@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { call, type Row } from "@/lib/ipc";
+import { demo } from "@/lib/edition";
 import { setLang, type Lang } from "@/i18n";
 
 export type Screen = "pos" | "sales" | "documents" | "inventory" | "services" | "purchases" | "customers" | "suppliers" | "shifts" | "repairs" | "dashboard" | "reports" | "printing" | "backup" | "settings";
@@ -13,7 +14,7 @@ interface State {
 }
 let n = 0;
 export const SIZES = [0.9, 1, 1.12, 1.25];
-const savedSize = () => { let v = 1; try { v = Number(localStorage.getItem("tillvora-size")) || 1; } catch { /* the size is only a convenience */ } document.documentElement.style.setProperty("--ui", String(v)); return v; };
+const savedSize = () => { let v = 1; if (!demo) try { v = Number(localStorage.getItem("tillvora-size")) || 1; } catch { /* the size is only a convenience */ } document.documentElement.style.setProperty("--ui", String(v)); return v; };
 export const useApp = create<State>((set, get) => ({
   boot: null, config: null, screen: "pos", lang: "en", theme: "light", full: false, size: savedSize(), toasts: [], revising: null, quoteToBill: null,
   loadBoot: async () => {
@@ -33,7 +34,7 @@ export const useApp = create<State>((set, get) => ({
   },
   signOut: () => set({ config: null, revising: null, quoteToBill: null, full: false }),
   go: (screen) => set({ screen }),
-  set: (p) => { if (p.size) { document.documentElement.style.setProperty("--ui", String(p.size)); try { localStorage.setItem("tillvora-size", String(p.size)); } catch { /* kept for this session only */ } } if (p.lang) setLang(p.lang); if (p.theme) document.documentElement.classList.toggle("dark", p.theme === "dark"); set(p); },
+  set: (p) => { if (p.size) { document.documentElement.style.setProperty("--ui", String(p.size)); if (!demo) try { localStorage.setItem("tillvora-size", String(p.size)); } catch { /* kept for this session only */ } } if (p.lang) setLang(p.lang); if (p.theme) document.documentElement.classList.toggle("dark", p.theme === "dark"); set(p); },
   toast: (text, bad) => {
     const id = ++n;
     set({ toasts: [...get().toasts.slice(-3), { id, text, bad }] });

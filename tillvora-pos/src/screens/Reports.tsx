@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { CalendarClock, FileText, Package, ReceiptText, RefreshCw, ShoppingCart, TrendingUp, TriangleAlert, Truck, Users, Wallet, Wrench } from "lucide-react";
 import { useApp, type Screen } from "@/store";
+import { demo } from "@/lib/edition";
 import { call, pickSave, type Row } from "@/lib/ipc";
 import { t } from "@/i18n";
 import { money, qty } from "@/lib/units";
@@ -48,7 +49,7 @@ const show = (k: string, v: unknown) => (v === null || v === undefined ? "" : k.
 export const Reports: React.FC = () => {
   const cfg = useApp((s) => s.config)!, toast = useApp((s) => s.toast);
   const [kind, setKind] = useState("summary");
-  const [from, setFrom] = useState(cfg.today);
+  const [from, setFrom] = useState(demo ? back(cfg.today, 29) : cfg.today);
   const [to, setTo] = useState(cfg.today);
   const sum = useLoad("report_summary", { from, to }, kind === "summary");
   const tab = useLoad<Row[]>("report_table", { kind, from, to }, kind !== "summary");
@@ -62,7 +63,7 @@ export const Reports: React.FC = () => {
   const save = (format: string) => act.run(async () => { const n = `Tillvora_${kind}_${from}_${to}.${format}`; const path = await pickSave(n); if (path === undefined) return null; toast(`Saved to ${(await call("report_export", { kind, from, to, format, path })).path}`); return 1; });
   const build = (paper: string) => sheet(cfg, { paper, title: `${t(name)}`, meta: [[t("From"), from], [t("To"), to]], ...(kind === "summary" ? { cols: [{ label: "", w: 0.7 }, { label: cfg.business.currency_code, w: 0.3, right: true }], rows: SUMMARY.map(([l, k, s]) => [t(l), `${s < 0 ? "−" : ""}${money(sum.data![k])}`]) } : { cols: keys.map((k) => ({ label: label(k), w: 1 / keys.length, right: num(k) })), rows: rows.map((r) => keys.map((k) => show(k, r[k]))) }) });
   return (
-    <Page title="Reports" actions={<><Btn onClick={() => { setFrom(cfg.today); setTo(cfg.today); }}>{t("Today")}</Btn><Btn onClick={() => { setFrom(month); setTo(cfg.today); }}>{t("This month")}</Btn><Btn busy={act.busy} onClick={() => save("xlsx")}>Excel</Btn><Btn busy={act.busy} onClick={() => save("csv")}>CSV</Btn><Btn kind="primary" disabled={kind === "summary" ? !sum.data : !rows.length} onClick={() => setPdf(true)}>{t("Print")} / PDF</Btn></>}>
+    <Page title="Reports" actions={<><Btn onClick={() => { setFrom(cfg.today); setTo(cfg.today); }}>{t("Today")}</Btn><Btn onClick={() => { setFrom(month); setTo(cfg.today); }}>{t("This month")}</Btn>{!demo && <><Btn busy={act.busy} onClick={() => save("xlsx")}>Excel</Btn><Btn busy={act.busy} onClick={() => save("csv")}>CSV</Btn><Btn kind="primary" disabled={kind === "summary" ? !sum.data : !rows.length} onClick={() => setPdf(true)}>{t("Print")} / PDF</Btn></>}</>}>
       <div className="flex gap-3"><Field label="From"><Input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></Field><Field label="To"><Input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></Field></div>
       <Tabs value={kind} onChange={setKind} tabs={KINDS} />
       {err && <Note kind="bad">{err}</Note>}
