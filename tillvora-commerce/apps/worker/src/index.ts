@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { ci } from "./ci";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -6,8 +7,8 @@ import { CheckoutInput, email, GatewayEvent } from "../../../packages/contracts"
 import { verifySignature } from "../../../packages/payments";
 import { esc } from "../../../packages/email";
 import { adminApi } from "./admin";
-import { type App, customer, enrollAdmin, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
-import { audit, channel, creds, type Env, Fail, isLocal, limit, log, type Mode, mode, money, now, PROVIDER, rid, setting, sha, store, token } from "./env";
+import { admin, type App, customer, enrollAdmin, logout, requestLink, verifyAdmin, verifyCustomer } from "./auth";
+import { audit, channel, creds, type Env, Fail, isLocal, limit, log, type Mode, mode, money, network, now, PROVIDER, rid, setting, sha, store, token } from "./env";
 import { FIXTURE_SECRET, fixtureDecide, fixturePage } from "./fixture";
 import { cron, sendMail } from "./jobs";
 import { activate, makeCode, redeem } from "./licensing";
@@ -23,11 +24,18 @@ app.onError((x, c) => {
 });
 app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "Not found." } }, 404));
 app.use("*", async (c, next) => {
-  c.set("ip", c.req.header("CF-Connecting-IP") ?? "local");
+  c.set("ip", network(c.req.header("CF-Connecting-IP") ?? "local"));
+  // The second address (workers.dev) exists for the release build only. Everything else answers on the shop's own domain
+  if (!isLocal(c.env) && new URL(c.req.url).host !== new URL(c.env.APP_URL).host && !/^\/api\/(ci|webhooks)\//.test(c.req.path)) throw new Fail(404, "NOT_FOUND", "Not found.");
   await next();
+  const api = /^\/(api|__fixture)\//.test(c.req.path);
   c.header("Cache-Control", c.res.headers.get("Cache-Control") ?? "no-store");
-  c.header("X-Content-Type-Options", "nosniff"); c.header("Referrer-Policy", "no-referrer"); c.header("X-Robots-Tag", "noindex");
+  c.header("X-Content-Type-Options", "nosniff"); c.header("Strict-Transport-Security", "max-age=31536000"); c.header("X-Frame-Options", "DENY");
+  if (api) { c.header("Referrer-Policy", "no-referrer"); c.header("X-Robots-Tag", "noindex"); if (c.req.path.startsWith("/api/") && !c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"); }
 });
+/** Nothing here needs a large request, except files from the release build and from the release screen in admin. */
+const size = (n: number) => bodyLimit({ maxSize: n, onError: () => { throw new Fail(413, "SIZE", "Too large."); } }), small = size(64_000), policy = size(300_000);
+app.use("/api/*", (c, next) => (c.req.path === "/api/ci/part" || /^\/api\/admin\/releases\/[^/]+\/artifacts\//.test(c.req.path) ? next() : c.req.path.startsWith("/api/admin/") || c.req.path.startsWith("/api/webhooks/") ? policy(c, next) : small(c, next)));
 
 /** Payments.lk events. Reads the exact bytes first; nothing is parsed until the signature holds. */
 const webhook = (m: Mode) => async (c: Context<App>) => {
@@ -112,6 +120,8 @@ app.post("/api/orders/:id/pay", async (c) => { const o = await ownOrder(c, c.req
 app.post("/api/auth/request-link", async (c) => { const b = await input(c, z.object({ email, locale: z.enum(["en", "si"]).default("en") })); await limit(c.env, `link-ip:${c.get("ip")}`, 12, 900); await requestLink(c.env, b.email, "customer", b.locale); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }, 202); });
 app.post("/api/auth/verify", async (c) => { await limit(c.env, `verify:${c.get("ip")}`, 20, 900); await verifyCustomer(c, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json({ ok: true }); });
 app.post("/api/auth/logout", async (c) => { await logout(c, "customer"); return c.json({ ok: true }); });
+/** Ends every sign-in of this person, on all computers and phones. */
+for (const k of ["customer", "admin"] as const) app.post(k === "admin" ? "/api/admin/auth/logout-all" : "/api/auth/logout-all", async (c) => { const u = k === "admin" ? await admin(c, "") : await customer(c); await c.env.DB.batch([c.env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND subject_id = ?").bind(k, u.id), audit(c.env, u.id, "signed_out_everywhere", u.id)]); await logout(c, k); return c.json({ ok: true }); });
 app.post("/api/admin/auth/request-link", async (c) => { await limit(c.env, `alink-ip:${c.get("ip")}`, 8, 900); await requestLink(c.env, (await input(c, z.object({ email }))).email, "admin", "en"); c.executionCtx.waitUntil(sendMail(c.env)); return c.json({ ok: true }, 202); });
 app.post("/api/admin/auth/enroll", async (c) => { await limit(c.env, `aenroll:${c.get("ip")}`, 12, 900); const r = await enrollAdmin(c.env, (await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }))).token); return c.json(r ?? { enrolled: true }); });
 app.post("/api/admin/auth/verify", async (c) => { await limit(c.env, `averify:${c.get("ip")}`, 12, 900); const b = await input(c, z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), totp: z.string() })); await verifyAdmin(c, b.token, b.totp); return c.json({ ok: true }); });
@@ -183,7 +193,7 @@ app.get("/api/receipts/:id", async (c) => {
   const o = await ownOrder(c, r.oid), s = JSON.parse(o.snapshot_json), pay = await c.env.DB.prepare("SELECT payment_id FROM payment_transactions WHERE order_id = ? AND is_duplicate = 0").bind(o.id).first("payment_id");
   const seller = await setting(c.env, "seller_block"), d = new Date(r.issued_at * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "long", year: "numeric" });
   const row = (a: string, b: string) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`;
-  c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'");
+  c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   return c.html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Invoice R-${r.number}, TILLVORA POS</title><style>*{box-sizing:border-box}body{font:15px/1.6 Arial,"Noto Sans Sinhala",sans-serif;color:#101c2c;background:#e9eef6;margin:0;padding:32px 16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:760px;margin:auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 18px 50px -24px #0b122077}header{background:#0b1220;color:#fff;padding:30px 40px;display:flex;justify-content:space-between;align-items:center;gap:20px}header div{display:flex;align-items:center;gap:14px;font-size:20px;font-weight:700}header img{border-radius:11px}header p{margin:0;text-align:right;color:#c3cee0}h1{font-size:30px;margin:0;color:#fff;line-height:1.2}section{padding:30px 40px}.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;border-bottom:1px solid #dde3ec}.g h2{font-size:13px;color:#5a6982;margin:0 0 6px;font-weight:600}.g p{margin:0;overflow-wrap:anywhere}.paid{display:inline-block;border:3px solid #0f8a57;color:#0f8a57;font-weight:800;font-size:20px;letter-spacing:.08em;border-radius:8px;padding:2px 14px;transform:rotate(-5deg);margin-top:4px}table{width:100%;border-collapse:collapse}td,th{padding:13px 0;border-bottom:1px solid #dde3ec;text-align:left;vertical-align:top}td:last-child,th:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}th{font-size:13px;color:#5a6982;font-weight:600}small{color:#5a6982;display:block;font-size:14px}.t{display:flex;justify-content:space-between;align-items:center;background:#eef2ff;border-radius:12px;padding:16px 20px;margin-top:22px;font-size:17px;font-weight:700}.t b{font-size:26px}.n{background:#fdeebf;margin:0;padding:12px 40px;font-weight:600}footer{background:#f5f7fb;padding:22px 40px;color:#51607a;font-size:14px}footer b{color:#101c2c}footer p{margin:0 0 4px}@media(max-width:600px){header,section,footer{padding-inline:22px}.n{padding-inline:22px}.g{grid-template-columns:1fr}h1{font-size:24px}header{align-items:start;flex-direction:column}header p{text-align:left}.t b{font-size:21px}}@media print{body{background:#fff;padding:0}main{box-shadow:none;border-radius:0;max-width:none}}@page{size:A4;margin:12mm}</style><main><header><div><img src="/logo.png" width="52" height="52" alt=""><span>TILLVORA POS<br><span style="font-size:14px;font-weight:400;color:#c3cee0">by Harsh Apex</span></span></div><div style="display:block"><h1>Invoice R-${r.number}</h1><p style="font-weight:400;font-size:15px">${esc(d)}</p></div></header>${o.environment === "test" ? '<p class="n">Test order. No money was paid.</p>' : ""}
 <section class="g"><div><h2>Billed to</h2><p><b>${esc(s.customer.name)}</b>${s.customer.company ? `<br>${esc(s.customer.company)}` : ""}<br>${esc(o.email)}${s.customer.phone ? `<br>${esc(s.customer.phone)}` : ""}</p></div><div><h2>From</h2><p>${seller ? esc(seller) : "<b>Harsh Apex Digital Solutions</b><br>Galle, Sri Lanka<br>WhatsApp 077 066 3154"}</p></div><div><h2>Status</h2><span class="paid">${o.refund_state === "full" ? "REFUNDED" : "PAID"}</span></div></section>
 <section><table><tr><th>Item</th><th>Amount</th></tr><tr><td><b>TILLVORA POS ${esc(s.name)}</b> x ${s.quantity}<small>Software licence, one payment, ${s.max_devices === 1 ? "1 Windows computer" : `up to ${s.max_devices} Windows computers`}${s.update_months ? `, updates ${s.update_months} months` : ""}${s.support_months ? `, support ${s.support_months} months` : ""}</small></td><td>${money(o.subtotal_cents)}</td></tr>${o.discount_cents ? row("Discount", `- ${money(o.discount_cents)}`) : ""}${o.tax_cents ? row("Tax", money(o.tax_cents)) : ""}</table><div class="t"><span>Total paid</span><b>${money(o.total_cents)}</b></div></section>

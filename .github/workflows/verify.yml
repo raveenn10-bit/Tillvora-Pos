@@ -1,34 +1,51 @@
 name: verify
-on: { push: { branches: [main] }, workflow_dispatch: {} }
+on: { push: { branches: [main, security-hardening] }, pull_request: {}, schedule: [{ cron: "20 21 * * 1" }], workflow_dispatch: {} }
 permissions: { contents: read }
-concurrency: { group: verify, cancel-in-progress: true }
+concurrency: { group: "verify-${{ github.ref }}", cancel-in-progress: true }
 jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22 }
+      - name: No secrets in any commit
+        run: python3 tools/scan-secrets.py
+      - name: Known weaknesses in the packages of the website
+        run: npm audit --prefix tillvora-commerce
+      - name: Known weaknesses in the packages of the program
+        run: npm audit --prefix tillvora-pos
+      - name: Known weaknesses in the Rust packages
+        run: cargo install cargo-audit --locked --quiet && cargo audit --file tillvora-pos/src-tauri/Cargo.lock
   website:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: { run: { working-directory: tillvora-commerce } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm audit --omit=dev
   windows-engine-tests:
+    if: github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: cargo test --locked --manifest-path tillvora-pos/src-tauri/Cargo.toml -p tillvora-core
   windows-installer:
+    if: github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 60
     defaults: { run: { working-directory: tillvora-pos } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
       - name: Build evaluation installer (no licence key, not for sale)
         shell: pwsh
@@ -36,6 +53,6 @@ jobs:
       - name: Install, start, update and remove it
         shell: pwsh
         run: ./scripts/smoke-test-windows.ps1 -Installer (Resolve-Path dist-installer/*.exe)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: evaluation-installer, path: "tillvora-pos/dist-installer\ntillvora-pos/smoke", retention-days: 14 }

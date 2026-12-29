@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { type Env, Fail, limit, now, sha, token, rid } from "./env";
+import { audit, type Env, Fail, limit, log, now, sha, token, rid } from "./env";
 
 export type App = { Bindings: Env; Variables: { ip: string } };
 type C = Context<App>;
@@ -89,8 +89,9 @@ export async function verifyAdmin(c: C, tok: string, code: string) {
   // The code is checked before the link is used up, so a typing mistake does not cost a new email
   const mail = await c.env.DB.prepare("SELECT email FROM email_verification_tokens WHERE token_hash = ? AND purpose = 'admin' AND used_at IS NULL AND expires_at > ?").bind(await sha(tok), now()).first<string>("email");
   const u = mail ? await c.env.DB.prepare("SELECT id FROM admin_users WHERE email = ? AND active = 1").bind(mail).first<string>("id") : null;
-  if (!u || !(await checkTotp(c.env, u, code)) || !(await consume(c.env, tok, "admin"))) throw new Fail(400, "SIGN_IN", "The link or code is not valid.");
+  if (!u || !(await checkTotp(c.env, u, code)) || !(await consume(c.env, tok, "admin"))) { if (u) await audit(c.env, u, "admin_signin_failed", c.get("ip"), { outcome: "refused" }).run(); log("admin_signin_failed"); throw new Fail(400, "SIGN_IN", "The link or code is not valid."); }
   await start(c, "admin", u, 8 * 3600, now());
+  await audit(c.env, u, "admin_signin", c.get("ip")).run();
 }
 export async function admin(c: C, permission: string): Promise<Admin> {
   const tok = getCookie(c, NAME.admin);
@@ -98,8 +99,8 @@ export async function admin(c: C, permission: string): Promise<Admin> {
   if (!r) throw new Fail(401, "SIGN_IN", "Sign in to continue.");
   const p = await c.env.DB.prepare("SELECT DISTINCT permission FROM role_permissions WHERE role IN (SELECT role FROM role_assignments WHERE admin_id = ?)").bind(r.id).all<{ permission: string }>();
   const a = { id: r.id, email: r.email, name: r.name, mfaAt: r.mfa_at, permissions: new Set(p.results.map((x) => x.permission)) };
-  if (permission && !a.permissions.has(permission)) throw new Fail(403, "ROLE", "Your role does not allow this.");
+  if (permission && !a.permissions.has(permission)) { await audit(c.env, a.id, "access_refused", c.req.path.slice(0, 120), { outcome: "refused", reason: permission }).run(); throw new Fail(403, "ROLE", "Your role does not allow this."); }
   return a;
 }
 /** Sensitive actions carry a fresh authenticator code. */
-export async function stepUp(c: C, a: Admin, code: unknown) { if (typeof code !== "string" || !(await checkTotp(c.env, a.id, code))) throw new Fail(403, "CODE", "Enter the current code from your authenticator app."); }
+export async function stepUp(c: C, a: Admin, code: unknown) { if (typeof code !== "string" || !(await checkTotp(c.env, a.id, code))) { await audit(c.env, a.id, "code_refused", c.req.path.slice(0, 120), { outcome: "refused" }).run(); throw new Fail(403, "CODE", "Enter the current code from your authenticator app."); } }
