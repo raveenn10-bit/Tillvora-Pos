@@ -69,7 +69,7 @@ fn access(cmd: &str) -> Option<Access> {
         "money_record" | "money_list" => Any(&["expenses.manage"]),
         "quote_save" | "quote_get" | "document_list" | "delivery_create" | "delivery_get" | "document_status" => Any(&["quotes.manage"]),
         "repair_list" | "repair_save" | "warranty_check" => Any(&["repairs.manage"]),
-        "report_summary" | "report_table" | "report_export" | "dashboard" => Any(&["reports.financial"]),
+        "report_summary" | "report_table" | "report_export" | "dashboard" | "insights" | "layout_save" => Any(&["reports.financial"]),
         "config_save" | "template_save" | "logo_save" | "license_request" | "license_install" | "license_activate" | "license_refresh" => Any(&["settings.manage"]),
         "backup_create" | "backup_list" | "backup_password" | "backup_protection" | "backup_verify" | "backup_restore" => Any(&["backup.manage"]),
         "user_list" | "user_save" => Any(&["users.manage"]),
@@ -83,6 +83,11 @@ fn custom_function(cmd: &str) -> Option<&'static str> {
         "custom_sample" => Some("x_sample"),
         _ => None,
     }
+}
+
+/// Commands that need the Professional package. Everything Standard had before 1.7 stays in Standard.
+fn professional(cmd: &str) -> bool {
+    matches!(cmd, "insights" | "layout_save")
 }
 
 fn s(a: &Value, k: &str) -> String {
@@ -162,6 +167,9 @@ impl Core {
             if !license::custom(&g.conn, &self.dirs).iter().any(|x| x == f) {
                 return Err(AppError::License("This function is not part of your licence".into()));
             }
+        }
+        if professional(cmd) && !license::pro(&g.conn, &self.dirs) {
+            return Err(AppError::License("This is part of the Professional package".into()));
         }
         if cmd != "session" {
             g.last_active = Instant::now();
@@ -353,6 +361,8 @@ fn run(c: &mut Ctx, cmd: &str, a: Value) -> AppResult<Value> {
         "warranty_check" => trade::warranty(c.conn, biz, &s(&a, "serial")),
         // Reports
         "dashboard" => reports::dashboard(c.conn, biz),
+        "insights" => reports::insights(c.conn, biz, &s(&a, "from"), &s(&a, "to")),
+        "layout_save" => reports::save_layout(c.conn, &a["layout"]),
         "report_summary" => reports::summary(c.conn, biz, &s(&a, "from"), &s(&a, "to")),
         "report_table" => Ok(reports::table(c.conn, biz, &s(&a, "kind"), &s(&a, "from"), &s(&a, "to"))?.into()),
         "report_export" => {

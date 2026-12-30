@@ -8,12 +8,14 @@ import { money, qty } from "@/lib/units";
 import { Btn, Field, Input, Note, Page, Table, Tabs, useAction, useLoad } from "@/ui";
 import { methodName, sheet, when } from "@/lib/print";
 import { SheetModal } from "./Documents";
+import { Insights, ProLock } from "./Insights";
 
 const back = (day: string, n: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 const Box: React.FC<{ title: string; to?: Screen; more?: string; className?: string; children: React.ReactNode }> = ({ title, to, more, className = "", children }) => { const go = useApp((s) => s.go); return <section className={`panel p-4 ${className}`}><div className="flex items-center justify-between mb-3"><h2 className="text-sm font-semibold">{t(title)}</h2>{to && <button type="button" className="text-xs font-semibold text-blue-700 dark:text-blue-300 hover:underline" onClick={() => go(to)}>{t(more ?? "See all")}</button>}</div>{children}</section>; };
 const Line2: React.FC<{ a: React.ReactNode; b: React.ReactNode; sub?: React.ReactNode }> = ({ a, b, sub }) => <li className="flex items-center justify-between gap-3 py-2 text-sm border-t first:border-0 border-slate-100 dark:border-slate-800"><span className="min-w-0"><span className="block truncate">{a}</span>{sub && <span className="block text-xs text-slate-500 dark:text-slate-400">{sub}</span>}</span><b className="tabular-nums whitespace-nowrap">{b}</b></li>;
 
-export const Dashboard: React.FC = () => {
+export const Dashboard: React.FC = () => (useApp((s) => s.config!.pro) ? <Insights /> : <Basic />);
+const Basic: React.FC = () => {
   const { go, has, can, config } = useApp(), day = config!.today, from = back(day, 13);
   const { data: d, error, reload } = useLoad("dashboard");
   const daily = useLoad<Row[]>("report_table", { kind: "daily", from, to: day }), pays = useLoad<Row[]>("report_table", { kind: "payments", from: day, to: day }), low = useLoad<Row[]>("report_table", { kind: "low_stock", from: day, to: day }), last = useLoad<Row[]>("sale_search", { query: "" });
@@ -26,9 +28,10 @@ export const Dashboard: React.FC = () => {
       {d && <>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Card l="Sales today" icon={TrendingUp} v={money(d.today.net_sales_cents)} to="reports" sub={`${t("Yesterday")} ${money(yesterday)}`} /><Card l="Profit today" icon={Wallet} v={money(d.today.gross_profit_cents)} to="reports" /><Card l="Bills today" icon={ReceiptText} v={String(d.today.invoice_count)} to="sales" sub={d.today.invoice_count ? `${t("Average bill")} ${money(Math.round(today / d.today.invoice_count))}` : undefined} /><Card l="Low stock" icon={TriangleAlert} v={String(d.low_stock)} warn={d.low_stock > 0} to="inventory" />
-          <Card l="Customers owe" icon={Users} v={money(d.receivable_cents)} to="customers" /><Card l="We owe suppliers" icon={Truck} v={money(d.payable_cents)} to="suppliers" /><Card l="Stock value" icon={Package} v={money(d.stock_value_cents)} to="inventory" />
+          <Card l="Customers owe" icon={Users} v={money(d.receivable_cents)} to="customers" /><Card l="We owe suppliers" icon={Truck} v={money(d.payable_cents)} to="suppliers" /><Card l="Cash in drawers" icon={Wallet} v={money(d.drawer_cash_cents ?? 0)} to="shifts" sub={`${t("Open shifts")}: ${d.open_shifts ?? 0}`} /><Card l="Stock value" icon={Package} v={money(d.stock_value_cents)} to="inventory" />
           {has("batch_expiry") ? <Card l="Near expiry" icon={CalendarClock} v={String(d.expiring)} warn={d.expiring > 0} to="reports" /> : has("repair_jobs") ? <Card l="Repairs" icon={Wrench} v={String(d.open_repairs)} to="repairs" /> : has("quotations") ? <Card l="Open quotations" icon={FileText} v={String(d.open_quotes)} to="documents" /> : <Card l="Products" icon={Package} v={String(d.products)} to="inventory" />}
         </div>
+        <ProLock />
         <div className="grid lg:grid-cols-3 gap-3">
           <Box title="Sales in the last 14 days" to="reports" more="Reports" className="lg:col-span-2"><div className="flex items-end gap-1.5 h-44" role="img" aria-label={days.map((x) => `${x.k} ${money(x.v)}`).join(", ")}>{days.map((x, i) => <div key={x.k} title={`${x.k}: ${money(x.v)}`} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1"><div className={`w-full max-w-[2.6rem] rounded-t ${i === 13 ? "bg-blue-600" : "bg-blue-300 dark:bg-blue-800"}`} style={{ height: `${x.v ? Math.max(3, (x.v / top) * 84) : 1}%` }} /><span className={`text-tiny tabular-nums ${i === 13 ? "font-bold" : "text-slate-500 dark:text-slate-400"}`}>{x.k.slice(8)}</span></div>)}</div></Box>
           <Box title="How today's bills were paid">{pays.data?.length ? <ul>{pays.data.map((r) => <Line2 key={r.method} a={methodName(r.method)} sub={`${t("Bills")}: ${r.payments}`} b={money(r.amount_cents)} />)}</ul> : <p className="text-sm text-slate-500 py-6 text-center">{t("No sales yet.")}</p>}</Box>

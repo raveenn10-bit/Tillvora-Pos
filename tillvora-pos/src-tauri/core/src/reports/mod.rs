@@ -38,16 +38,60 @@ pub fn summary(conn: &Connection, biz: i64, from: &str, to: &str) -> AppResult<V
     }))
 }
 
+/// The store's clock against UTC, as SQLite wants it.
+fn offset(conn: &Connection) -> String {
+    use chrono::{Offset, TimeZone};
+    format!("{:+} seconds", tz_of(conn).offset_from_utc_datetime(&chrono::Utc::now().naive_utc()).fix().local_minus_utc())
+}
+
+/// Professional dashboard: one period against the period of the same length before it. Same definitions as the profit report.
+pub fn insights(conn: &Connection, biz: i64, from: &str, to: &str) -> AppResult<Value> {
+    let (a, b) = (date(from, "From date")?, date(to, "To date")?);
+    let days = (b - a).num_days() + 1;
+    if !(1..=366).contains(&days) {
+        return invalid("Choose up to one year, with the end date after the start date");
+    }
+    let day = |d: chrono::NaiveDate| d.format("%Y-%m-%d").to_string();
+    let (pf, pt) = (day(a - chrono::Duration::days(days)), day(a - chrono::Duration::days(1)));
+    let off = offset(conn);
+    let daily = |from: &str, to: &str| -> AppResult<Vec<Value>> {
+        let (f, t) = utc_range(conn, from, to)?;
+        rows(conn, &format!("SELECT day, SUM(net) AS net_cents, SUM(profit) AS profit_cents, SUM(bills) AS bills FROM (
+            SELECT date(s.created_at, '{off}') AS day, s.net_total_cents - s.tax_cents AS net, s.net_total_cents - s.tax_cents - COALESCE((SELECT SUM(i.cost_total_cents) FROM sale_items i WHERE i.sale_id = s.id), 0) AS profit, 1 AS bills
+            FROM sales s WHERE s.business_id = ?1 AND s.status NOT IN ('VOIDED','REVISED') AND s.created_at >= ?2 AND s.created_at < ?3
+            UNION ALL SELECT date(r.created_at, '{off}'), r.tax_cents - r.refund_total_cents, r.tax_cents - r.refund_total_cents + COALESCE((SELECT SUM(x.cost_cents) FROM return_items x WHERE x.sales_return_id = r.id), 0), 0
+            FROM sales_returns r WHERE r.business_id = ?1 AND r.created_at >= ?2 AND r.created_at < ?3) GROUP BY day ORDER BY day"), params![biz, f, t])
+    };
+    let (f, t) = utc_range(conn, from, to)?;
+    Ok(json!({
+        "from": from, "to": to, "prev_from": pf, "prev_to": pt,
+        "now": summary(conn, biz, from, to)?, "before": summary(conn, biz, &pf, &pt)?,
+        "daily": daily(from, to)?, "daily_before": daily(&pf, &pt)?,
+        "hours": rows(conn, &format!("SELECT CAST(strftime('%H', s.created_at, '{off}') AS INTEGER) AS hour, SUM(s.net_total_cents - s.tax_cents) AS net_cents, COUNT(*) AS bills FROM sales s WHERE s.business_id = ?1 AND s.status NOT IN ('VOIDED','REVISED') AND s.created_at >= ?2 AND s.created_at < ?3 GROUP BY hour ORDER BY hour"), params![biz, f, t])?,
+        "products": table(conn, biz, "products", from, to)?, "categories": table(conn, biz, "categories", from, to)?,
+        "payments": table(conn, biz, "payments", from, to)?, "cashiers": table(conn, biz, "cashiers", from, to)?,
+    }))
+}
+
+/// Which cards the Professional dashboard shows, in order, with their size.
+pub fn save_layout(conn: &Connection, v: &Value) -> AppResult<Value> {
+    let ok = v.is_null() || v.as_array().is_some_and(|l| l.len() <= 40 && l.iter().all(|c| {
+        let n = |k: &str, hi: i64| c[k].as_i64().is_some_and(|x| (1..=hi).contains(&x));
+        c["id"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_lowercase())) && n("w", 4) && n("h", 4)
+    }));
+    if !ok {
+        return invalid("This layout cannot be saved");
+    }
+    let clean: Vec<Value> = v.as_array().into_iter().flatten().map(|c| json!({ "id": c["id"], "w": c["w"], "h": c["h"] })).collect();
+    set_setting(conn, "dashboard_layout", &if v.is_null() { String::new() } else { json!(clean).to_string() })?;
+    Ok(json!({ "ok": true }))
+}
+
 /// Tabular reports. Column names ending in _cents or _micro tell the UI and exporter how to format them.
 pub fn table(conn: &Connection, biz: i64, kind: &str, from: &str, to: &str) -> AppResult<Vec<Value>> {
     let (f, t) = utc_range(conn, from, to)?;
     let p = params![biz, f, t];
-    let off = {
-        use chrono::Offset;
-        use chrono::TimeZone;
-        let tz = tz_of(conn);
-        format!("{:+} seconds", tz.offset_from_utc_datetime(&chrono::Utc::now().naive_utc()).fix().local_minus_utc())
-    };
+    let off = offset(conn);
     const LIVE: &str = "s.business_id = ?1 AND s.status NOT IN ('VOIDED','REVISED') AND s.created_at >= ?2 AND s.created_at < ?3";
     match kind {
         "daily" => rows(conn, &format!("SELECT date(s.created_at, '{off}') AS day, COUNT(*) AS invoices, SUM(s.net_total_cents) AS sales_cents, SUM(s.tax_cents) AS tax_cents, SUM(s.paid_cents) AS paid_cents, SUM(s.credit_cents) AS credit_cents FROM sales s WHERE {LIVE} GROUP BY day ORDER BY day"), p),
@@ -78,6 +122,8 @@ pub fn dashboard(conn: &Connection, biz: i64) -> AppResult<Value> {
         "receivable_cents": c("SELECT COALESCE(SUM(current_balance_cents), 0) FROM customers WHERE business_id = ?1 AND current_balance_cents > 0")?,
         "payable_cents": c("SELECT COALESCE(SUM(current_balance_cents), 0) FROM suppliers WHERE business_id = ?1 AND current_balance_cents > 0")?,
         "stock_value_cents": c("SELECT COALESCE(SUM((current_stock_micro * cost_per_base_cents + 500000) / 1000000), 0) FROM products WHERE business_id = ?1 AND is_active = 1")?,
+        "drawer_cash_cents": c("SELECT COALESCE(SUM(expected_cash_cents), 0) FROM cashier_shifts WHERE business_id = ?1 AND status = 'OPEN'")?,
+        "open_shifts": c("SELECT COUNT(*) FROM cashier_shifts WHERE business_id = ?1 AND status = 'OPEN'")?,
         "open_repairs": c("SELECT COUNT(*) FROM repair_jobs WHERE business_id = ?1 AND status NOT IN ('DELIVERED','CANCELLED')")?,
         "open_quotes": c("SELECT COUNT(*) FROM quotations WHERE business_id = ?1 AND status = 'OPEN'")?,
         "top": rows(conn, "SELECT i.description AS item, SUM(i.line_total_cents - i.alloc_discount_cents) AS net_cents FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE s.business_id = ?1 AND s.status NOT IN ('VOIDED','REVISED') AND s.created_at >= datetime('now','-30 days') GROUP BY i.product_id, i.service_id ORDER BY net_cents DESC LIMIT 5", [biz])?,

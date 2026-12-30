@@ -350,8 +350,23 @@ fn expired_evaluation_blocks_only_new_invoices() {
     use sha2::Digest;
     let bind = hex::encode(sha2::Sha256::digest(format!("{}|{}", r["installation_id"].as_str().unwrap(), r["device_public_key"].as_str().unwrap())));
     let lic = sign(&k, &json!({"type": "license", "schema_version": 1, "product_id": "tillvora-pos", "max_major_version": 1, "device_binding": bind, "environment": "test", "license_id": "L1"}));
+    let period = json!({"from": "2026-01-01", "to": "2026-01-07"});
+    assert_eq!(c.invoke("insights", period.clone()).unwrap_err().code(), "LICENSE"); // the trial is over
     assert_eq!(c.invoke("license_install", json!({"body": serde_json::to_string(&lic).unwrap()})).unwrap()["state"], "ACTIVE");
     sell(&c, 2);
+    // Standard keeps its dashboard, Professional opens the rest. The engine decides, not the screen.
+    let mut plan = |edition: &str| {
+        let v = json!({"type": "license", "schema_version": 1, "product_id": "tillvora-pos", "max_major_version": 1, "device_binding": bind, "environment": "test", "license_id": "L1", "edition": edition, "features": ["core"]});
+        c.invoke("license_install", json!({"body": serde_json::to_string(&sign(&k, &v)).unwrap()})).unwrap();
+        c.invoke("config", json!({})).unwrap()["pro"].as_bool().unwrap()
+    };
+    assert!(!plan("standard"));
+    c.invoke("dashboard", json!({})).unwrap();
+    for cmd in ["insights", "layout_save"] {
+        assert_eq!(c.invoke(cmd, period.clone()).unwrap_err().code(), "LICENSE");
+    }
+    assert!(plan("professional"));
+    c.invoke("insights", period).unwrap();
 }
 
 #[test]

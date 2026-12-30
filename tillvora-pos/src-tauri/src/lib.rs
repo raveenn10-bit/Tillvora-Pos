@@ -33,10 +33,10 @@ fn open_whatsapp(phone: String, text: String) -> Result<(), AppError> {
     run.map(|_| ()).map_err(|e| AppError::BusinessRule(format!("WhatsApp could not be opened: {e}")))
 }
 
-/// Opens the publisher's download page in the browser. The address is fixed.
+/// Opens the publisher's download or price page in the browser. The addresses are fixed.
 #[tauri::command]
-fn open_download() -> Result<(), AppError> {
-    let url = "https://pos.harshapex.com.lk/account";
+fn open_download(prices: Option<bool>) -> Result<(), AppError> {
+    let url = if prices == Some(true) { "https://pos.harshapex.com.lk/pricing" } else { "https://pos.harshapex.com.lk/account" };
     #[cfg(windows)]
     let run = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
     #[cfg(not(windows))]

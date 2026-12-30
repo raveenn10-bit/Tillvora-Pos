@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
-  "build": 8,
-  "notes": "New bill designs: Supermarket, Wholesale with free issues and signatures, and Shop, for 58 mm and 80 mm. New A5 and A4 invoices.\nMake the bill your own: heading, line under the store name, logo and name size, and what to show.\nGive free items on a wholesale bill. Customer points are printed on the bill.\nA bill design saved earlier changes to the nearest new design. Check it in Print design after the update.",
+  "version": "1.7.0",
+  "build": 9,
+  "notes": "Professional: a new dashboard. Compare any dates with the period before, see your busiest hours and days, and move, resize or remove its cards.\nCash in drawers is on the dashboard in every package.\nNew bill designs: Supermarket, Wholesale with free issues and signatures, and Shop, for 58 mm and 80 mm. New A5 and A4 invoices.\nMake the bill your own: heading, line under the store name, logo and name size, and what to show.\nGive free items on a wholesale bill. Customer points are printed on the bill.\nA bill design saved earlier changes to the nearest new design. Check it in Print design after the update.",
   "requirements": "64-bit Windows 10 or 11, 4 GB memory, 1 GB free space"
 }

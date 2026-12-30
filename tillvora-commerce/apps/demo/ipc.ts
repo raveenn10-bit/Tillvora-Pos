@@ -7,7 +7,7 @@ export class AppError extends Error { constructor(public code: string, message: 
 let draft: unknown = null; // The open bill while you look at another screen. Gone with the page.
 export const config = (): Row => ({
   business: { store_name: "Sample Mini Market", registration_name: null, business_type: "GROCERY", address: "12 Example Road, Galle", phone: "000 000 0000", email: null, tax_registration_no: null, currency_code: "LKR", currency_symbol: "Rs.", timezone: "Asia/Colombo", is_demo: 1 },
-  features: ["wholesale_pricing"], custom: [], settings: {}, today, profiles: [], units: UNITS, printers: [], invoice_templates: [], barcode_templates: [], logo: null,
+  features: ["wholesale_pricing"], custom: [], pro: false, settings: {}, today, profiles: [], units: UNITS, printers: [], invoice_templates: [], barcode_templates: [], logo: null,
   session: { full_name: cashiers[0], permissions: ["pos.bill", "pos.discount.line", "pos.discount.invoice", "pos.price_override", "pos.credit_sale", "inventory.view", "reports.financial", "customers.view"] },
 });
 const full = (p: Row) => ({ ...p, movements: movements(p) });
@@ -42,4 +42,4 @@ export async function call<T = Row>(cmd: string, args: Row = {}): Promise<T> {
   try { return structuredClone(f(args)) as T; } catch (e) { throw e instanceof AppError ? e : new AppError("VALIDATION", (e as Error).message); }
 }
 const off = async (..._: unknown[]): Promise<never> => { throw new AppError("DEMO", "This works in the installed program. The demo only shows it."); };
-export const inTauri = () => false, available = () => true, setAuthHandler = (_: () => void) => {}, whatsapp = off, pickFile = off, pickFolder = off, pickSave = off, readFile = off;
+export const inTauri = () => false, available = () => true, setAuthHandler = (_: () => void) => {}, whatsapp = off, openDownload = off, pickFile = off, pickFolder = off, pickSave = off, readFile = off;

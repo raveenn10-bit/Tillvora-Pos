@@ -301,6 +301,15 @@ pub fn custom(conn: &Connection, d: &DataDirectories) -> Vec<String> {
     status(conn, d).ok().and_then(|s| s["license"]["features"].as_array().map(|f| f.iter().filter_map(|x| x.as_str()).filter(|x| x.starts_with("x_")).map(String::from).collect())).unwrap_or_default()
 }
 
+/// Professional functions: open with a Professional licence, and for everyone while trying the program.
+pub fn pro(conn: &Connection, d: &DataDirectories) -> bool {
+    status(conn, d).is_ok_and(|s| match s["state"].as_str() {
+        Some("ACTIVE") => s["license"]["edition"] == "professional" || s["license"]["features"].as_array().is_some_and(|f| f.iter().any(|x| x == "pro")),
+        Some("EVALUATION" | "NOT_CONFIGURED") => true,
+        _ => false,
+    })
+}
+
 /// Asks for the licence of this activated computer again, to pick up changes made by the publisher.
 pub fn refresh(conn: &Connection, d: &DataDirectories, label: &str) -> AppResult<Value> {
     let s = status(conn, d)?;

@@ -63,6 +63,6 @@ export function readFile(f: File): Promise<string> {
   });
 }
 
-export async function openDownload() {
-  if (inTauri()) await invoke("open_download");
+export async function openDownload(prices = false) {
+  if (inTauri()) await invoke("open_download", { prices });
 }

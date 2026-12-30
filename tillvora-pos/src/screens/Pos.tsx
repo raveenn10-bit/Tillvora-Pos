@@ -169,9 +169,10 @@ export const Pos: React.FC = () => {
     if (m === "CREDIT" && !bill.customer) setModal("customer");
   };
   const finished = useRef(""); // A second F9 before the screen redraws must not open the same bill again
+  const queued = useRef(""); // F9 pressed while the total was still being worked out: save as soon as it is there
   const finalize = () => {
     if (finished.current === bill.id) return;
-    if (!current || typeof req === "string" || !req) { if (qErr) toast(qErr, true); return; }
+    if (!current || typeof req === "string" || !req) { if (qErr) toast(qErr, true); else if (req) queued.current = reqKey; return; }
     if (amounts.some((a) => a === null)) return toast("Check the payment amounts", true);
     if (due > 0) { toast(`${t("Still to pay")}: ${money(due)}`, true); cash.current?.focus(); return; }
     if (revising && !reason.trim()) return setModal("reason");
@@ -185,6 +186,7 @@ export const Pos: React.FC = () => {
       reset();
     });
   };
+  useEffect(() => { const q = queued.current; if (!q || !current) return; queued.current = ""; if (q === reqKey) finalize(); }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
   const showTiles = (v: boolean) => { setGrid(v); if (!demo) try { localStorage.setItem("tillvora-tiles", v ? "on" : "off"); } catch { /* kept for this session only */ } focusScan(); };
   const lastBill = () => act.run(async () => { const [r] = await call<Row[]>("sale_search", { query: "" }); if (!r) throw new Error(t("No bills yet.")); setOld(await call("sale_get", { id: r.id })); });
   const step = (l: Line, by: number) => { const v = (toMicro(l.qty) ?? 0) + by * 1_000_000; if (v > 0) setLine(l.uid, { qty: plainQty(v) }); };

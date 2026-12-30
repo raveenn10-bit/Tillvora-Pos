@@ -302,7 +302,28 @@ test("reports agree with the bills made", async () => {
   await page.getByRole("tab", { name: "By item" }).click();
   await expect(page.getByRole("cell", { name: "White Samba Rice" })).toBeVisible();
   await nav("Dashboard");
-  await shot("10-dashboard");
+  await page.waitForTimeout(500); await shot("10-dashboard");
+});
+
+test("dashboard: compare, move, resize and remove cards, and the layout stays", async () => {
+  const card = (n: string) => page.getByRole("region", { name: n, exact: true });
+  await expect(card("Net sales")).toContainText("691.00");
+  await expect(card("Net sales")).toContainText("Nothing in the last period");
+  await page.getByLabel("Period").selectOption("1"); await expect(card("Net sales")).toContainText("691.00"); await page.getByLabel("Period").selectOption("7");
+  await page.getByRole("button", { name: "Customise" }).click();
+  await page.getByRole("button", { name: "Remove: Bills" }).click(); await expect(card("Bills")).toHaveCount(0);
+  const before = (await card("Net sales").boundingBox())!, corner = (await card("Net sales").locator("[data-resize]").boundingBox())!;
+  await page.mouse.move(corner.x + 10, corner.y + 10); await page.mouse.down(); await page.mouse.move(corner.x + before.width, corner.y + 12, { steps: 6 }); await page.mouse.up();
+  expect((await card("Net sales").boundingBox())!.width).toBeGreaterThan(before.width * 1.8);
+  const grip = (await page.getByRole("button", { name: "Move: Average bill", exact: true }).boundingBox())!, first = (await card("Net sales").boundingBox())!;
+  await page.mouse.move(grip.x + 20, grip.y + 8); await page.mouse.down(); await page.mouse.move(first.x + 60, first.y + 60, { steps: 8 }); await page.mouse.up();
+  const order = () => page.locator("[data-card]").evaluateAll((l) => l.slice(0, 2).map((e) => (e as HTMLElement).dataset.card));
+  expect(await order()).toEqual(["average", "net"]); await shot("15-customise");
+  await page.getByRole("button", { name: "Save layout" }).click(); await expect(page.getByRole("button", { name: "Customise" })).toBeVisible();
+  const kept = await order();
+  await page.reload();
+  await nav("Dashboard"); await expect(card("Net sales")).toBeVisible(); expect(await order()).toEqual(kept); await expect(card("Bills")).toHaveCount(0);
+  await page.getByRole("button", { name: "Customise" }).click(); await page.getByRole("button", { name: "Reset" }).click(); await expect(card("Bills")).toBeVisible();
 });
 
 test("wholesale: a free issue goes on the bill as free and takes stock", async () => {

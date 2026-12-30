@@ -682,3 +682,33 @@ fn stock_count_adjust_and_repairs() {
     assert_eq!(r[0]["job_number"], "JOB-000001");
     t.reconcile();
 }
+
+#[test]
+fn insights_agree_with_the_profit_report() {
+    let t = T::new();
+    let u = t.unit("PCS");
+    let p = t.product("PCS", 50_000, 10_000_000, json!({}));
+    let sold = t.ok("sale_finalize", sale(vec![line(p, u, 3_000_000)], cash(150_000)));
+    t.ok("sale_finalize", sale(vec![line(p, u, 1_000_000)], cash(50_000)));
+    // One bill moves into the period before
+    let db = t.db();
+    let guard: String = db.query_row("SELECT name FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%Saved invoice amounts cannot be edited%' AND tbl_name = 'sales'", [], |r| r.get(0)).unwrap();
+    db.execute_batch(&format!("DROP TRIGGER {guard}; UPDATE sales SET created_at = datetime(created_at, '-7 days') WHERE id = {}", sold["id"])).unwrap();
+    // and one of its items comes back today
+    t.ok("sale_return", json!({"client_request_id": rid(), "sale_id": sold["id"], "method": "CASH", "reason": "Wrong item", "items": [{"sale_item_id": sold["items"][0]["id"], "qty_micro": 1_000_000}]}));
+    let day = t.ok("config", json!({}))["today"].as_str().unwrap().to_string();
+    let from = (chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").unwrap() - chrono::Duration::days(6)).to_string();
+    let i = t.ok("insights", json!({"from": from, "to": day}));
+    for (k, days) in [("now", "daily"), ("before", "daily_before")] {
+        let sum = |c: &str| i[days].as_array().unwrap().iter().map(|d| d[c].as_i64().unwrap()).sum::<i64>();
+        assert_eq!(sum("net_cents"), i[k]["net_sales_cents"].as_i64().unwrap(), "{k}");
+        assert_eq!(sum("profit_cents"), i[k]["gross_profit_cents"].as_i64().unwrap(), "{k}");
+        assert_eq!(sum("bills"), i[k]["invoice_count"].as_i64().unwrap(), "{k}");
+    }
+    assert_eq!((i["now"]["net_sales_cents"].as_i64(), i["before"]["net_sales_cents"].as_i64()), (Some(0), Some(150_000)));
+    assert_eq!(i["hours"].as_array().unwrap().iter().map(|h| h["net_cents"].as_i64().unwrap()).sum::<i64>(), 50_000);
+    t.err("insights", json!({"from": "2024-01-01", "to": "2026-01-01"}));
+    t.ok("layout_save", json!({"layout": [{"id": "net", "w": 2, "h": 1}]}));
+    t.err("layout_save", json!({"layout": [{"id": "<b>", "w": 2, "h": 1}]}));
+    t.err("layout_save", json!({"layout": [{"id": "net", "w": 9, "h": 1}]}));
+}
